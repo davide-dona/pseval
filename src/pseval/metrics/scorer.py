@@ -217,11 +217,8 @@ def _fit_kernel(train: Log, *, vocabulary: tuple[str, ...]) -> SignatureKernel:
     """Calibrate the signature kernel on the longest suffix of every training case.
 
     A case's longest suffix follows its first event, since every prefix holds at least one event,
-    so its inter-event times are all measured from a real preceding event. Each activity takes
-    its vocabulary index as its axis.
+    so its inter-event times are all measured from a real preceding event.
     """
-    index = {name: axis for axis, name in enumerate(vocabulary)}
-    axes = train.events[ACTIVITY_KEY].astype(str).map(index).to_numpy(np.int64)
     minutes = train.inter_event_minutes()
-    suffixes = [(axes[a + 1 : b], minutes[a + 1 : b]) for a, b in pairwise(train.case_offsets)]
+    suffixes = [minutes[a + 1 : b] for a, b in pairwise(train.case_offsets)]
     return SignatureKernel.fit(suffixes, alphabet=len(vocabulary))

@@ -6,15 +6,12 @@ from baselines.report.style import DATASETS, LOG_STYLE, MODELS
 # The header of each proper score, in `PROPER_SCORES` order, under its group's.
 SKILL_HEADERS = {
     'signature_kernel_score': r'$KS_{\mathrm{sig}}$',
-    'energy_score_dls': r'$ES_{\mathrm{DL}}$',
-    'energy_score_exact': r'$ES_{\mathrm{exact}}$',
-    'energy_score_bigram': r'$ES_{\mathrm{2-\text{gram}}}$',
+    'activity_kernel_score': r'$KS_{\mathrm{sig}}$',
     'suffix_length_crps': 'CRPS',
     'remaining_time_crps_days': 'CRPS',
     'declare_support_brier': 'Support',
-    'declare_activation_brier': 'Activation',
 }
-SKILL_GROUPS = (('Joint', 1), ('Activity', 3), ('Length', 1), ('Time', 1), ('Declare Brier', 2))
+SKILL_GROUPS = (('Joint', 1), ('Activity', 1), ('Length', 1), ('Time', 1), ('Declare Brier', 1))
 
 
 def _body(blocks: dict[str, list[list[str]]]) -> list[str]:

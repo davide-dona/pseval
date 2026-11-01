@@ -146,8 +146,7 @@ def train(
         print(
             f'Step {step:>{len(str(settings.max_steps))}}/{settings.max_steps}  '
             f'train {(interval_totals / seen).loss:.4f}  val {val_metrics.loss:.4f}  '
-            f'dls {scores["activity"]["dls_sample_mean"]:.4f}  '
-            f'energy {scores["activity"]["energy_score_dls"]:.4f}  '
+            f'activity {scores["activity"]["activity_kernel_score"]:.4f}  '
             f'kernel {selection:.4f}  scoring {scoring_seconds:.1f}s',
             flush=True,
         )
