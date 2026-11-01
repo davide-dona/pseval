@@ -1,18 +1,6 @@
 import numpy as np
 
 
-def energy_score(distances_between: np.ndarray, distances_to_observed: np.ndarray) -> float:
-    """Return the fair energy score of the draws, which is equivalent to:
-    `mean_i d(x_i, y) - 1/2 mean_{i!=j} d(x_i, x_j)`.
-
-    Args:
-        distances_between: `[K, K]` distance between each pair of at least two draws, zero on
-            the diagonal.
-        distances_to_observed: `[K]` distance from each draw to the observation.
-    """
-    return float(distances_to_observed.mean()) - 0.5 * mean_between_draws(distances_between)
-
-
 def fair_brier(draws: np.ndarray, observed: np.ndarray) -> np.ndarray:
     """Return the fair Brier score of each binary event, `(p - y)^2 - p (1 - p) / (K - 1)`, where
     `p` is the share of draws in which it occurs. It equals the fair energy score under the 0/1
@@ -27,17 +15,6 @@ def fair_brier(draws: np.ndarray, observed: np.ndarray) -> np.ndarray:
     """
     share = draws.mean(axis=0)  # [E]
     return (share - observed) ** 2 - share * (1.0 - share) / (len(draws) - 1.0)
-
-
-def mean_between_draws(distances_between: np.ndarray) -> float:
-    """Return the mean distance over ordered pairs of different draws, `mean_{i!=j} d(x_i, x_j)`.
-
-    Args:
-        distances_between: `[K, K]` distance between each pair of at least two draws, zero on
-            the diagonal.
-    """
-    draws = len(distances_between)
-    return float(distances_between.sum()) / (draws * (draws - 1.0))
 
 
 def crps(draws: np.ndarray, observed: float) -> float:
@@ -65,16 +42,6 @@ def crps(draws: np.ndarray, observed: float) -> float:
     ).sum() / (draw_count * (draw_count - 1.0))
     outside = max(ordered[0] - observed, 0.0) + max(observed - ordered[-1], 0.0)
     return float(between + outside)
-
-
-def mae(draws: np.ndarray, observed: float) -> float:
-    """Return the error term of the CRPS, `mean_i |x_i - y|`.
-
-    Args:
-        draws: `[K]` draws.
-        observed: The observation, in the units of the draws.
-    """
-    return float(np.abs(draws - observed).mean())
 
 
 def crps_spread(draws: np.ndarray) -> float:
@@ -113,14 +80,23 @@ def kernel_score(kernels_between: np.ndarray, kernels_to_observed: np.ndarray) -
     """Return the fair kernel score, `1/2 mean_{i!=j} k(x_i, x_j) - mean_i k(x_i, y) + 1/2`.
 
     The constant makes the score of draws all equal to the observation zero under a normalized
-    kernel.
+    kernel. It equals `1 - mean_i k(x_i, y)` minus `kernel_spread`.
 
     Args:
         kernels_between: `[K, K]` kernel between each pair of at least two draws, one on the
             diagonal.
         kernels_to_observed: `[K]` kernel between each draw and the observation.
     """
+    return 1.0 - float(kernels_to_observed.mean()) - kernel_spread(kernels_between)
+
+
+def kernel_spread(kernels_between: np.ndarray) -> float:
+    """Return the spread term of the fair kernel score, `1/2 (1 - mean_{i!=j} k(x_i, x_j))`.
+
+    Args:
+        kernels_between: `[K, K]` normalized kernel between each pair of at least two draws, one
+            on the diagonal.
+    """
     draws = len(kernels_between)
     pair_sum = float(kernels_between.sum()) - float(kernels_between.trace())
-    pairs = pair_sum / (draws * (draws - 1.0))
-    return 0.5 * pairs - float(kernels_to_observed.mean()) + 0.5
+    return 0.5 * (1.0 - pair_sum / (draws * (draws - 1.0)))

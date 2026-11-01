@@ -33,6 +33,9 @@ class MetricInputs:
     pit_noise: float
     # [K + 1, K + 1] normalized signature kernel between the draws and, last, the observed suffix.
     signature_gram: np.ndarray
+    # [K + 1, K + 1] normalized signature kernel between the activities of the draws and, last,
+    # of the observed suffix.
+    activity_gram: np.ndarray
     # [K] Whether the prefix completed by each draw satisfies the hard Declare model.
     draw_full_conformance: np.ndarray
     # Whether the prefix completed by its observed suffix satisfies the hard Declare model.
@@ -40,9 +43,6 @@ class MetricInputs:
     # [K + 1, R] Whether the prefix completed by each draw and, last, by the observed suffix
     # witnesses each soft Declare rule.
     soft_witnesses: np.ndarray
-    # [K + 1, A] Whether the prefix completed by each draw and, last, by the observed suffix
-    # holds each vocabulary activity, in axis order.
-    activity_presence: np.ndarray
 
     @classmethod
     def of_batch(
@@ -60,7 +60,8 @@ class MetricInputs:
             pairings: Prefixes, their forecasts, and their observed suffixes.
             hard_checker: Checks full conformance of each prefix completed by each suffix.
             soft_checker: Checks which soft rules each prefix completed by each suffix witnesses.
-            kernel: Signature kernel comparing the draws and observed suffix of each prefix.
+            kernel: Signature kernel comparing the draws and observed suffix of each prefix,
+                jointly and by their activities alone.
             axes: Each activity name to its signature kernel axis.
 
         Returns:
@@ -76,19 +77,31 @@ class MetricInputs:
                 [kernel.embed(suffix, axes=axes) for suffix in _draws_then_observed(pairing)]
                 for pairing in pairings
             ]
+            + [
+                [
+                    kernel.embed_activities(suffix, axes=axes)
+                    for suffix in _draws_then_observed(pairing)
+                ]
+                for pairing in pairings
+            ]
         )
         return [
             cls(
                 pairing=pairing,
                 pit_noise=_pit_noise(pairing),
                 signature_gram=gram,
+                activity_gram=activity_gram,
                 draw_full_conformance=conformance[:-1],
                 observed_full_conformance=float(conformance[-1]),
                 soft_witnesses=soft_witnesses,
-                activity_presence=_activity_presence(pairing, axes=axes),
             )
-            for pairing, conformance, soft_witnesses, gram in zip(
-                pairings, conformances, witnesses, grams, strict=True
+            for pairing, conformance, soft_witnesses, gram, activity_gram in zip(
+                pairings,
+                conformances,
+                witnesses,
+                grams[: len(pairings)],
+                grams[len(pairings) :],
+                strict=True,
             )
         ]
 
@@ -111,16 +124,6 @@ def _per_prefix(values: np.ndarray, pairings: Sequence[Pairing]) -> list[np.ndar
     """Split rows over the batch's completed traces into `[K + 1, ...]` rows per prefix."""
     sizes = [len(pairing.forecast) + 1 for pairing in pairings]
     return np.split(values, np.cumsum(sizes)[:-1])
-
-
-def _activity_presence(pairing: Pairing, *, axes: Mapping[str, int]) -> np.ndarray:
-    """`[K + 1, A]` whether the prefix completed by each draw, then by its observed suffix,
-    holds each vocabulary activity."""
-    presence = np.zeros((len(pairing.forecast) + 1, len(axes)), bool)
-    for row, suffix in enumerate(_draws_then_observed(pairing)):
-        presence[row, [axes[name] for name in suffix.activities]] = True
-    presence[:, [axes[name] for name in pairing.prefix_activities]] = True
-    return presence
 
 
 def _pit_noise(pairing: Pairing) -> float:
