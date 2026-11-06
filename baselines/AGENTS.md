@@ -32,7 +32,7 @@ uv sync --group baselines
 | `modules/dropout.py` | `SequenceDropout`, the dropout schemes, and the mask resampling every site shares. |
 | `runtime/adapter.py` | `TorchSuffixModel`, an autoregressive model as a `pseval.SuffixModel`, and seeded draws. |
 | `runtime/checkpoint.py` | Checkpoint contents, saving, loading, and `restore_model`. |
-| `training/` | The loss record, trace normalization, and the training loop with its W&B logging. |
+| `training/` | The loss record, trace normalization, and the training loop, which reports every step and validation check through callbacks. |
 | `report/` | The paper figures and tables over scores files: `style.py` with display labels and the paper style, `figures.py`, `tables.py`, and `significance.py` with the table emphasis. |
 | `pipelines/` | Hydra entry points, one per stage. |
 | `config/` | Hydra configuration: stages, `dataset/` with each dataset's regime, and `model/` with `_sizes.yaml`, `backbone/`, and one file per model. |

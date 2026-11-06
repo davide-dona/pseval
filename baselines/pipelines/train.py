@@ -10,7 +10,14 @@ from baselines.models.autoregressive import build_model
 from baselines.pipelines.helpers import output_path
 from baselines.runtime.adapter import TorchSuffixModel
 from baselines.runtime.checkpoint import save_checkpoint
-from baselines.training.train import SELECTION_FAMILY, SELECTION_METRIC, TrainingResult, train
+from baselines.training.train import (
+    SELECTION_FAMILY,
+    SELECTION_METRIC,
+    StepRecord,
+    TrainingResult,
+    ValidationRecord,
+    train,
+)
 
 
 def run(config: DictConfig) -> TrainingResult:
@@ -41,16 +48,45 @@ def run(config: DictConfig) -> TrainingResult:
     experiment_config = OmegaConf.to_container(config, resolve=True)
     checkpoint = output_path('best.pt')
 
-    def on_best(step: int, score: float) -> None:
-        save_checkpoint(
-            model,
-            config=experiment_config,
-            benchmark=benchmark.digest,
-            step=step,
-            selection_score=score,
-            path=checkpoint,
+    step_width = len(str(config.training.max_steps))
+
+    def on_step(record: StepRecord) -> None:
+        wandb.log(
+            {'train/lr': record.learning_rate}
+            | {f'train/{key}': value for key, value in record.train.as_metrics().items()},
+            step=record.step,
         )
-        print(f'New best model (step {step}, score {score:.4f}) saved at {checkpoint}')
+
+    def on_validation(record: ValidationRecord) -> None:
+        wandb.log(
+            {f'val/{key}': value for key, value in record.validation.as_metrics().items()}
+            | {
+                f'validation_{family}/{key}': value
+                for family, metrics in record.scores.items()
+                for key, value in metrics.items()
+            },
+            step=record.step,
+        )
+        print(
+            f'Step {record.step:>{step_width}}/{config.training.max_steps}  '
+            f'train {record.train.loss:.4f}  val {record.validation.loss:.4f}  '
+            f'activity {record.scores["activity"]["activity_kernel_score"]:.4f}  '
+            f'kernel {record.selection_score:.4f}  scoring {record.scoring_seconds:.1f}s',
+            flush=True,
+        )
+        if record.selected:
+            save_checkpoint(
+                model,
+                config=experiment_config,
+                benchmark=benchmark.digest,
+                step=record.step,
+                selection_score=record.selection_score,
+                path=checkpoint,
+            )
+            print(
+                f'New best model (step {record.step}, score {record.selection_score:.4f}) '
+                f'saved at {checkpoint}'
+            )
 
     wandb.init(
         project=config.wandb.project,
@@ -76,7 +112,8 @@ def run(config: DictConfig) -> TrainingResult:
                 seed=config.seed,
             ),
             config=config,
-            on_best=on_best,
+            on_step=on_step,
+            on_validation=on_validation,
         )
         wandb.summary['selection_score'] = result.selection_score
         wandb.summary['best_step'] = result.best_step
