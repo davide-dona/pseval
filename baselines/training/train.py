@@ -1,5 +1,5 @@
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -7,8 +7,8 @@ import torch
 import wandb
 from omegaconf import DictConfig
 from torch import optim
-from torch.utils.data import DataLoader
 
+from baselines.data.dataset import TraceCut, TraceDataset
 from baselines.models.autoregressive import AutoregressiveSuffixModel
 from baselines.runtime.adapter import seeded
 from baselines.training.loss import Loss
@@ -38,24 +38,38 @@ def _lr_factor(step: int, *, warmup_steps: int, max_steps: int, min_lr_factor: f
 
 @torch.no_grad()
 def validate_loss(
-    model: AutoregressiveSuffixModel, loader: DataLoader, *, device: torch.device, seed: int
+    model: AutoregressiveSuffixModel,
+    pairs: TraceDataset,
+    *,
+    batch_size: int,
+    device: torch.device,
+    seed: int,
 ) -> Loss:
     """Average the teacher-forced loss over validation pairs, with draws seeded by `seed`."""
     with seeded(seed=seed, device=device):
         model.eval()
         totals = Loss()
-        for batch in loader:
+        for batch in pairs.batches(batch_size=batch_size):
             batch = batch.to(device)
             _, metrics = model.compute_loss(model(batch), batch)
             totals += metrics
-        return totals / len(loader.dataset)
+        return totals / len(pairs)
+
+
+def _epochs(
+    pairs: TraceDataset, *, batch_size: int, generator: torch.Generator
+) -> Iterator[TraceCut]:
+    """Training batches without end, every cut once per epoch, reshuffled every epoch."""
+    while True:
+        yield from pairs.batches(batch_size=batch_size, generator=generator)
 
 
 def train(
     *,
     model: AutoregressiveSuffixModel,
-    train_loader: DataLoader,
-    validation_loader: DataLoader,
+    train_pairs: TraceDataset,
+    validation_pairs: TraceDataset,
+    generator: torch.Generator,
     score: Callable[[], dict[str, dict[str, float]]],
     config: DictConfig,
     on_best: Callable[[int, float], None],
@@ -65,12 +79,13 @@ def train(
 
     Args:
         model: The model, already on `config.device`.
-        train_loader: Training batches, reshuffled every epoch.
-        validation_loader: The fixed validation pairs the loss is reported on.
+        train_pairs: The training pairs, reshuffled every epoch.
+        validation_pairs: The fixed validation pairs the loss is reported on.
+        generator: The source of the training shuffles.
         score: Scores the current weights on the fixed validation prefixes, through
             `pseval.validate`.
-        config: The run configuration: `optimizer`, `training`, `early_stopping`, `device`, and
-            `seed`.
+        config: The run configuration: `optimizer`, `training`, `early_stopping`, `dataloader`,
+            `device`, and `seed`.
         on_best: Called with the step and score of each newly selected model, before the next
             optimizer step.
 
@@ -93,14 +108,10 @@ def train(
     best_score = math.inf
     checks_without_improvement = 0
     interval_totals, seen = Loss(), 0
-    train_iterator = iter(train_loader)
+    batch_size = config.dataloader.batch_size
+    train_batches = _epochs(train_pairs, batch_size=batch_size, generator=generator)
     while step < settings.max_steps:
-        try:
-            batch = next(train_iterator)
-        except StopIteration:
-            train_iterator = iter(train_loader)
-            batch = next(train_iterator)
-        batch = batch.to(device)
+        batch = next(train_batches).to(device)
         step += 1
 
         model.train()
@@ -118,18 +129,20 @@ def train(
             group['lr'] = learning_rate
         optimizer.step()
 
-        batch_size = batch.suffix.activities.size(dim=0)
+        rows = batch.suffix.activities.size(dim=0)
         interval_totals += metrics
-        seen += batch_size
+        seen += rows
         wandb.log(
             {'train/lr': learning_rate}
-            | {f'train/{key}': value for key, value in (metrics / batch_size).as_metrics().items()},
+            | {f'train/{key}': value for key, value in (metrics / rows).as_metrics().items()},
             step=step,
         )
         if step % settings.val_every_n_steps != 0 and step != settings.max_steps:
             continue
 
-        val_metrics = validate_loss(model, validation_loader, device=device, seed=config.seed)
+        val_metrics = validate_loss(
+            model, validation_pairs, batch_size=batch_size, device=device, seed=config.seed
+        )
         started = perf_counter()
         scores = score()
         scoring_seconds = perf_counter() - started

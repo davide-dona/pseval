@@ -34,13 +34,10 @@ class Retrieval(SuffixModel):
         self._minutes = train.inter_event_minutes()
         codes = self._activity.encode(events[ACTIVITY_KEY]).astype(np.int32)
         offsets = train.case_offsets
-        cuts = train.cuts()
-        case = train.case_indices(cuts)
+        case, prefix_len = train.cut_positions()
         # [N] The first row of every cut's case, and the first and past-the-end rows of its suffix.
         case_starts = offsets[case]
-        self._starts = case_starts + np.fromiter(
-            (cut.prefix_len for cut in cuts), np.int64, len(cuts)
-        )
+        self._starts = case_starts + prefix_len
         self._stops = offsets[case + 1]
         # Depth `d` holds the activity `d + 1` events before the cut, `_START` from the trace start
         # onwards, one int32 column at a time.
@@ -54,7 +51,7 @@ class Retrieval(SuffixModel):
         # by its last key first, so depth 0 goes last.
         self._order = np.lexsort(columns[::-1])
         # Column-major, so each depth reads as one contiguous column.
-        self._contexts = np.empty((len(cuts), len(columns)), dtype=np.int32, order='F')
+        self._contexts = np.empty((len(case), len(columns)), dtype=np.int32, order='F')
         for depth, column in enumerate(columns):
             self._contexts[:, depth] = column[self._order]
 

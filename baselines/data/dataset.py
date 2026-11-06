@@ -1,15 +1,9 @@
+import copy
+from collections.abc import Iterator
 from typing import NamedTuple
 
 import pandas as pd
 import torch
-from torch.utils.data import (
-    BatchSampler,
-    DataLoader,
-    Dataset,
-    RandomSampler,
-    SequentialSampler,
-    Subset,
-)
 
 from baselines.data.codec import Codec
 from baselines.data.features import derive_features
@@ -46,8 +40,8 @@ class Events(NamedTuple):
         return Events(*(field.repeat_interleave(repeats, dim=0) for field in self))
 
     def to(self, device: torch.device) -> 'Events':
-        """Move every field to `device`, asynchronously from pinned memory."""
-        return Events(*(field.to(device, non_blocking=True) for field in self))
+        """Move every field to `device`."""
+        return Events(*(field.to(device) for field in self))
 
     def gather(self, *, starts: torch.Tensor, lengths: torch.Tensor, width: int) -> 'Events':
         """Gather runs from flat events.
@@ -83,11 +77,11 @@ class TraceCut(NamedTuple):
         return positions.unsqueeze(dim=0) < (self.suffix.length - 1).unsqueeze(dim=1)
 
     def to(self, device: torch.device) -> 'TraceCut':
-        """Move every tensor field to `device`, asynchronously from pinned memory."""
+        """Move every tensor field to `device`."""
         return TraceCut(
             prefix=self.prefix.to(device),
             suffix=self.suffix.to(device),
-            inter_event_times=self.inter_event_times.to(device, non_blocking=True),
+            inter_event_times=self.inter_event_times.to(device),
         )
 
 
@@ -118,7 +112,7 @@ def encode_prefixes(codec: Codec, prefixes: PrefixBatch) -> Events:
     return events.gather(starts=offsets[:-1], lengths=lengths, width=int(lengths.max()))
 
 
-class TraceDataset(Dataset):
+class TraceDataset:
     """Every cut of a split as a (prefix, suffix) pair, read a batch of cuts at a time.
 
     A cut of `k` events yields the prefix `events[:k]` and the suffix `events[k:]` followed by
@@ -137,11 +131,10 @@ class TraceDataset(Dataset):
         events = derive_features(log.events, offsets)
         self._events = encode_events(codec, events)
         self._target = torch.from_numpy(codec.inter_event_time.encode(events))
-        cuts = log.cuts()
-        case = log.case_indices(cuts)
+        case, prefix_len = log.cut_positions()
         # [N] The first row of every cut's case, its prefix length, and its suffix length.
         self._starts = torch.from_numpy(offsets[case])
-        self._prefix_lengths = torch.tensor([cut.prefix_len for cut in cuts], dtype=torch.long)
+        self._prefix_lengths = torch.from_numpy(prefix_len)
         self._suffix_lengths = torch.from_numpy(offsets[case + 1]) - (
             self._starts + self._prefix_lengths
         )
@@ -149,9 +142,36 @@ class TraceDataset(Dataset):
     def __len__(self) -> int:
         return len(self._starts)
 
-    def __getitem__(self, indices: list[int]) -> TraceCut:
-        """Return a batch of cuts, prefixes and suffixes each padded to the longest of them."""
-        index = torch.tensor(indices)
+    def subset(self, *, size: int, generator: torch.Generator) -> 'TraceDataset':
+        """A random `size` of the cuts drawn once, or every cut if there are no more.
+
+        Every validation of a run then reads the same pairs, so two of its points differ because
+        the model moved rather than because the sample did.
+        """
+        if len(self) <= size:
+            return self
+        index = torch.randperm(n=len(self), generator=generator)[:size]
+        subset = copy.copy(self)
+        subset._starts = self._starts[index]
+        subset._prefix_lengths = self._prefix_lengths[index]
+        subset._suffix_lengths = self._suffix_lengths[index]
+        return subset
+
+    def batches(
+        self, *, batch_size: int, generator: torch.Generator | None = None
+    ) -> Iterator[TraceCut]:
+        """Every cut once, `batch_size` at a time, shuffled under `generator` and in order
+        without it."""
+        order = (
+            torch.randperm(n=len(self), generator=generator)
+            if generator is not None
+            else torch.arange(end=len(self))
+        )
+        for index in order.split(batch_size):
+            yield self._batch(index)
+
+    def _batch(self, index: torch.Tensor) -> TraceCut:
+        """The cuts at `index` `[B]`, prefixes and suffixes each padded to the longest of them."""
         starts, k, n = self._starts[index], self._prefix_lengths[index], self._suffix_lengths[index]
         prefix = self._events.gather(starts=starts, lengths=k, width=int(k.max()))
         # One position more than the longest suffix, for its EOT.
@@ -168,36 +188,6 @@ class TraceDataset(Dataset):
             ),
             inter_event_times=_take(self._target, rows=rows, real=real),
         )
-
-
-def batches(
-    dataset: Dataset, *, batch_size: int, generator: torch.Generator | None = None
-) -> DataLoader:
-    """Load whole batches of `TraceDataset` cuts into pinned memory, shuffled under `generator`
-    and in order without it."""
-    sampler = (
-        RandomSampler(data_source=dataset, generator=generator)
-        if generator is not None
-        else SequentialSampler(data_source=dataset)
-    )
-    return DataLoader(
-        dataset=dataset,
-        batch_size=None,
-        sampler=BatchSampler(sampler=sampler, batch_size=batch_size, drop_last=False),
-        pin_memory=torch.cuda.is_available(),
-    )
-
-
-def fixed_subset(dataset: Dataset, *, size: int, generator: torch.Generator) -> Dataset:
-    """A random subset of `dataset` drawn once, or the whole of it if it is no bigger.
-
-    Every validation of a run then reads the same pairs, so two of its points differ because the
-    model moved rather than because the sample did.
-    """
-    if len(dataset) <= size:
-        return dataset
-    indices = torch.randperm(n=len(dataset), generator=generator)[:size]
-    return Subset(dataset=dataset, indices=indices.tolist())
 
 
 def _runs(

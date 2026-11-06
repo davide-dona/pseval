@@ -20,7 +20,7 @@ uv sync --group baselines
 | --- | --- |
 | `data/features.py` | Derived event features: case elapsed minutes and calendar position. |
 | `data/codec.py` | `Codec`, fitted on a benchmark's train split: activity, resource, feature, and time encodings, without torch. |
-| `data/dataset.py` | `Events`, `TraceCut`, `TraceDataset` and its `batches` loader over a `Log`, and `encode_prefixes` over a `PrefixBatch`. |
+| `data/dataset.py` | `Events`, `TraceCut`, `TraceDataset` with its batches and fixed subset over a `Log`, and `encode_prefixes` over a `PrefixBatch`. |
 | `models/` | What draws suffixes. |
 | `models/retrieval.py` | Retrieval, a `pseval.SuffixModel` on activity names, without torch. |
 | `models/autoregressive.py` | `AutoregressiveSuffixModel`, the shared base: backbone, heads, time loss, and the generation loop, and `build_model`. |
@@ -68,8 +68,8 @@ directories, at most one per dataset and label, and writes `figures/` and `table
   name of `Benchmark.vocabulary` in order, `UNK` included. Only PAD and SOS cannot be drawn; every
   row from `ActivityColumn.first_name` on decodes to a name.
 - `TraceDataset` reads whole batches of cuts by vectorized gathers over the encoded split, each
-  prefix and suffix padded to the longest of its batch, and `batches` loads them into pinned
-  memory.
+  prefix and suffix padded to the longest of its batch. `TraceDataset.batches` yields them, and
+  `TraceDataset.subset` draws the fixed validation pairs.
 - `model.label` names a configuration's runs, output paths, and the label of its generations and
   scores. Changing a model's recipe means a new label.
 - Training selects the checkpoint by the minimum validation `signature_kernel_score` from

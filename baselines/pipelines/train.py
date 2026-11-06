@@ -5,7 +5,7 @@ from omegaconf import DictConfig, OmegaConf
 
 import pseval
 from baselines.data.codec import Codec
-from baselines.data.dataset import TraceDataset, batches, fixed_subset
+from baselines.data.dataset import TraceDataset
 from baselines.models.autoregressive import build_model
 from baselines.pipelines.helpers import output_path
 from baselines.runtime.adapter import TorchSuffixModel
@@ -26,22 +26,14 @@ def run(config: DictConfig) -> TrainingResult:
     parameters = sum(parameter.numel() for parameter in model.parameters())
     print(f'{config.model.label} on {config.data.name}: {parameters:,} parameters', flush=True)
 
-    batch_size = config.dataloader.batch_size
-    train_loader = batches(
-        TraceDataset(benchmark.train, codec), batch_size=batch_size, generator=generator
-    )
-    validation_loader = batches(
-        fixed_subset(
-            TraceDataset(benchmark.validation, codec),
-            size=config.training.validation_pairs,
-            generator=generator,
-        ),
-        batch_size=batch_size,
+    train_pairs = TraceDataset(benchmark.train, codec)
+    validation_pairs = TraceDataset(benchmark.validation, codec).subset(
+        size=config.training.validation_pairs, generator=generator
     )
     adapter = TorchSuffixModel(model, codec, device=device, max_rows=config.inference.max_rows)
     print(
-        f'Training on {len(train_loader.dataset):,} pairs, reporting the loss on '
-        f'{len(validation_loader.dataset):,} validation pairs and scoring at most '
+        f'Training on {len(train_pairs):,} pairs, reporting the loss on '
+        f'{len(validation_pairs):,} validation pairs and scoring at most '
         f'{config.training.validation_prefixes:,} validation prefixes',
         flush=True,
     )
@@ -73,8 +65,9 @@ def run(config: DictConfig) -> TrainingResult:
     try:
         result = train(
             model=model,
-            train_loader=train_loader,
-            validation_loader=validation_loader,
+            train_pairs=train_pairs,
+            validation_pairs=validation_pairs,
+            generator=generator,
             score=lambda: pseval.validate(
                 adapter,
                 benchmark,
