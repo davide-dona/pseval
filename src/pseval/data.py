@@ -74,23 +74,26 @@ class Log:
         """
         return self._offsets.copy()
 
+    def cut_positions(self) -> tuple[np.ndarray, np.ndarray]:
+        """Every cut of the split as arrays, in the order of `cuts`.
+
+        Returns:
+            `(case, prefix_len)`, each `[cuts]` int64: the index of the cut's case, which spans
+            rows `case_offsets[case]:case_offsets[case + 1]`, and the events of its prefix.
+        """
+        counts = np.clip(np.diff(self._offsets) - self._prefix_starts, a_min=0, a_max=None)
+        case = np.repeat(np.arange(len(counts)), counts)
+        # The position of each cut among the cuts of its case.
+        rank = np.arange(len(case)) - np.repeat(np.cumsum(counts) - counts, counts)
+        return case, self._prefix_starts[case] + rank
+
     def cuts(self) -> list[Cut]:
         """Every cut of the split, case by case in log order, each case's by ascending length."""
-        lengths = np.diff(self._offsets)
+        case, prefix_len = self.cut_positions()
         return [
-            Cut(case_id, prefix_len)
-            for case_id, start, length in zip(
-                self._case_ids, self._prefix_starts, lengths, strict=True
-            )
-            for prefix_len in range(int(start), int(length))
+            Cut(case_id, int(length))
+            for case_id, length in zip(self._case_ids[case], prefix_len, strict=True)
         ]
-
-    def case_indices(self, cuts: Sequence[Cut]) -> np.ndarray:
-        """`[len(cuts)]` int64 index of each cut's case, cuts of this log.
-
-        Cut `j` cuts the case at rows `case_offsets[i]:case_offsets[i + 1]`, `i` its index.
-        """
-        return np.fromiter((self._case_index[cut.case_id] for cut in cuts), np.int64, len(cuts))
 
     def prefixes(self, cuts: Sequence[Cut]) -> 'PrefixBatch':
         """Gather the observed events of each prefix, in the order of `cuts`, cuts of this log."""
