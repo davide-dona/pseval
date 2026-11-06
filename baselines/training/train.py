@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from time import perf_counter
 
 import torch
-import wandb
 from omegaconf import DictConfig
 from torch import optim
 
@@ -25,6 +24,41 @@ class TrainingResult:
     selection_score: float
     step: int
     reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class StepRecord:
+    """An optimizer step: its learning rate and the loss of its batch, averaged over traces."""
+
+    step: int
+    learning_rate: float
+    train: Loss
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationRecord:
+    """A validation check after an optimizer step.
+
+    Attributes:
+        step: The optimizer step the check follows.
+        train: The training loss averaged over the traces since the previous check.
+        validation: The teacher-forced loss on the fixed validation pairs.
+        scores: The `pseval.validate` metrics by family.
+        scoring_seconds: The time `pseval.validate` took.
+        selected: Whether this check set a new minimum of the selection metric.
+    """
+
+    step: int
+    train: Loss
+    validation: Loss
+    scores: dict[str, dict[str, float]]
+    scoring_seconds: float
+    selected: bool
+
+    @property
+    def selection_score(self) -> float:
+        """The validation `SELECTION_METRIC` of this check."""
+        return self.scores[SELECTION_FAMILY][SELECTION_METRIC]
 
 
 def _lr_factor(step: int, *, warmup_steps: int, max_steps: int, min_lr_factor: float) -> float:
@@ -72,10 +106,10 @@ def train(
     generator: torch.Generator,
     score: Callable[[], dict[str, dict[str, float]]],
     config: DictConfig,
-    on_best: Callable[[int, float], None],
+    on_step: Callable[[StepRecord], None],
+    on_validation: Callable[[ValidationRecord], None],
 ) -> TrainingResult:
-    """Optimize the model, logging to the active W&B run, and select it by its validation
-    `SELECTION_METRIC`.
+    """Optimize the model and select it by its validation `SELECTION_METRIC`.
 
     Args:
         model: The model, already on `config.device`.
@@ -86,8 +120,9 @@ def train(
             `pseval.validate`.
         config: The run configuration: `optimizer`, `training`, `early_stopping`, `dataloader`,
             `device`, and `seed`.
-        on_best: Called with the step and score of each newly selected model, before the next
-            optimizer step.
+        on_step: Called after every optimizer step.
+        on_validation: Called after every validation check, before the next optimizer step, so
+            the model still holds the weights the check scored.
 
     Returns:
         The selected step, score, and stop summary.
@@ -132,11 +167,7 @@ def train(
         rows = batch.suffix.activities.size(dim=0)
         interval_totals += metrics
         seen += rows
-        wandb.log(
-            {'train/lr': learning_rate}
-            | {f'train/{key}': value for key, value in (metrics / rows).as_metrics().items()},
-            step=step,
-        )
+        on_step(StepRecord(step=step, learning_rate=learning_rate, train=metrics / rows))
         if step % settings.val_every_n_steps != 0 and step != settings.max_steps:
             continue
 
@@ -146,22 +177,17 @@ def train(
         started = perf_counter()
         scores = score()
         scoring_seconds = perf_counter() - started
-        wandb.log(
-            {f'val/{key}': value for key, value in val_metrics.as_metrics().items()}
-            | {
-                f'validation_{family}/{key}': value
-                for family, metrics in scores.items()
-                for key, value in metrics.items()
-            },
-            step=step,
-        )
         selection = scores[SELECTION_FAMILY][SELECTION_METRIC]
-        print(
-            f'Step {step:>{len(str(settings.max_steps))}}/{settings.max_steps}  '
-            f'train {(interval_totals / seen).loss:.4f}  val {val_metrics.loss:.4f}  '
-            f'activity {scores["activity"]["activity_kernel_score"]:.4f}  '
-            f'kernel {selection:.4f}  scoring {scoring_seconds:.1f}s',
-            flush=True,
+        selected = math.isfinite(selection) and selection < best_score
+        on_validation(
+            ValidationRecord(
+                step=step,
+                train=interval_totals / seen,
+                validation=val_metrics,
+                scores=scores,
+                scoring_seconds=scoring_seconds,
+                selected=selected,
+            )
         )
         interval_totals, seen = Loss(), 0
         if not math.isfinite(selection):
@@ -172,9 +198,8 @@ def train(
             checks_without_improvement = 0
         else:
             checks_without_improvement += 1
-        if selection < best_score:
+        if selected:
             best_score, best_step = selection, step
-            on_best(step, selection)
         if checks_without_improvement >= stopping.patience_validations:
             return TrainingResult(
                 best_step=best_step,
