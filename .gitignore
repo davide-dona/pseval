@@ -12,9 +12,5 @@ bundles/
 # Original event logs, read by the bundle build
 logs/
 
-# Baseline run outputs and W&B's local run cache
-outputs/
-wandb/
-
 # Temporary scripts
 tmp/
