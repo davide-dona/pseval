@@ -25,6 +25,5 @@ Read the most specific guide before changing files in its scope.
 | Test-split sampling and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metric definitions, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
 | The scores file, summaries, skill, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
-| Trained baselines using the public API | [`baselines/AGENTS.md`](baselines/AGENTS.md) |
 
 See [`README.md`](README.md) for the user-facing workflow.
