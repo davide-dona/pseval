@@ -1,5 +1,5 @@
 from pseval.benchmark import Benchmark, load_benchmark
-from pseval.data import Cut, Draw, Forecast, Log, PrefixBatch
+from pseval.data import Draw, Forecast, Log, Prefix, PrefixBatch
 from pseval.generation.generate import generate
 from pseval.generation.store import Generations, GenerationsReader
 from pseval.model import SuffixModel
@@ -11,12 +11,12 @@ from pseval.scoring.validation import validate
 
 __all__ = [
     'Benchmark',
-    'Cut',
     'Draw',
     'Forecast',
     'Generations',
     'GenerationsReader',
     'Log',
+    'Prefix',
     'PrefixBatch',
     'Scores',
     'ScoresReader',

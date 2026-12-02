@@ -1,12 +1,12 @@
 import math
 
+import omegaconf
 import torch
-from omegaconf import DictConfig
 from torch import nn
 
-from baselines.data.codec import Codec
-from baselines.data.dataset import Events
-from baselines.modules.dropout import DropoutSite
+from baselines.data import codec as codec_lib
+from baselines.data import dataset
+from baselines.modules import dropout as dropout_lib
 
 
 class EventContentEmbedding(nn.Module):
@@ -15,7 +15,7 @@ class EventContentEmbedding(nn.Module):
     Row 0 of every table is PAD, embedded as zeros.
     """
 
-    def __init__(self, config: DictConfig, codec: Codec, *, d_model: int):
+    def __init__(self, config: omegaconf.DictConfig, codec: codec_lib.Codec, *, d_model: int):
         """Build the embedding tables and projection from the dataset codec."""
         super().__init__()
         self.activity_embedding = nn.Embedding(
@@ -55,7 +55,7 @@ class EventContentEmbedding(nn.Module):
             out_features=d_model,
         )
 
-    def forward(self, events: Events) -> torch.Tensor:
+    def forward(self, events: dataset.Events) -> torch.Tensor:
         """Embed event content as `[B, T, D]`, without positional information."""
         channels = [
             self.activity_embedding(events.activities),  # [B, T, A]
@@ -79,14 +79,16 @@ class EmbeddingInput(nn.Module):
     """
 
     def __init__(
-        self, content: EventContentEmbedding, *, d_model: int, dropout: DropoutSite
+        self, content: EventContentEmbedding, *, d_model: int, dropout: dropout_lib.DropoutSite
     ) -> None:
         super().__init__()
         self.content = content
         self.dropout = dropout(shape=(d_model,))
         self.norm = nn.LayerNorm(normalized_shape=d_model)
 
-    def forward(self, events: Events, positions: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self, events: dataset.Events, positions: torch.Tensor | None = None
+    ) -> torch.Tensor:
         """Embed events `[B, T]` as `[B, T, D]`, adding position encodings `[B, T, D]` if given."""
         embedded = self.content(events)
         if positions is not None:

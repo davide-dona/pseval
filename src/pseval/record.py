@@ -1,8 +1,8 @@
+import dataclasses
 import hashlib
 import json
+import pathlib
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Self
 
 import pyarrow as pa
@@ -10,13 +10,13 @@ import pyarrow as pa
 _PARQUET_KEY = b'pseval'
 
 
-def digest(path: Path) -> str:
+def digest(path: pathlib.Path) -> str:
     """Return the SHA-256 of a file's bytes."""
     with path.open('rb') as file:
         return hashlib.file_digest(file, 'sha256').hexdigest()
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class Record:
     """What an artifact holds and what it was produced from, stored in its Parquet metadata.
 
@@ -33,7 +33,7 @@ class Record:
     def attach_to(self, schema: pa.Schema) -> pa.Schema:
         """Return `schema` with this record in its metadata."""
         return schema.with_metadata(
-            (schema.metadata or {}) | {_PARQUET_KEY: json.dumps(asdict(self)).encode()}
+            (schema.metadata or {}) | {_PARQUET_KEY: json.dumps(dataclasses.asdict(self)).encode()}
         )
 
     @classmethod

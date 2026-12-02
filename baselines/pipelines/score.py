@@ -1,20 +1,23 @@
-from pathlib import Path
+import pathlib
 
 import hydra
-from omegaconf import DictConfig
+import omegaconf
 
 import pseval
-from baselines.pipelines.helpers import output_path
+from baselines.pipelines import helpers as pipeline_helpers
 
 
-def run(config: DictConfig) -> Path:
+def run(config: omegaconf.DictConfig) -> pathlib.Path:
     """Score a generation run through `pseval.score` and print its means and skill."""
-    generations = Path(config.generate_dir) / 'generations.parquet'
+    generations = pathlib.Path(config.generate_dir) / 'generations.parquet'
     with pseval.GenerationsReader(generations) as reader:
         dataset = reader.record.dataset
     benchmark = pseval.load_benchmark(dataset, root=config.benchmark_root)
     path = pseval.score(
-        generations, benchmark, path=output_path('scores.parquet'), workers=config.workers
+        generations,
+        benchmark,
+        path=pipeline_helpers.output_path('scores.parquet'),
+        workers=config.workers,
     )
     with pseval.ScoresReader(path) as reader:
         scores = reader.read()
@@ -25,7 +28,7 @@ def run(config: DictConfig) -> Path:
 
 
 @hydra.main(version_base='1.3', config_path='../config', config_name='score')
-def main(config: DictConfig) -> None:
+def main(config: omegaconf.DictConfig) -> None:
     run(config)
 
 

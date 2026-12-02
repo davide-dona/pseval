@@ -9,8 +9,8 @@ part of the model author's workflow, and the only code that writes benchmark fil
 | --- | --- |
 | `specs.py` | `DatasetSpec`, its JSON form: original log columns and every protocol constant. |
 | `filters.py` | Case duration and length measures and the case filters. |
-| `split.py` | Log sorting, inter-event minutes, and the out-of-time split with its first cuts. |
-| `pipeline.py` | Reading an original log by its spec and the full filter, sort, and split order. |
+| `split.py` | Log sorting, inter-event minutes, and `OutOfTimeSplit` with its shortest scored prefix lengths. |
+| `pipeline.py` | Reading an original log by its spec, and `split_log`, the full filter, sort, and split order, returning a `PreparedLog`. |
 | `build.py` | `build`, the only way to make a benchmark. |
 
 The benchmark directory format, `FILES`, its digest, and loading live in
@@ -38,8 +38,8 @@ from it.
   only by `generation` and `scoring`, and `_reference_scores` only by `skill`. Never expose
   either through a public attribute.
 - Splits use the pm4py column names from `pseval.data`; every other column keeps its original log
-  name. Only the test split stores `_prefix_start`, which `read_split` turns into the `Log`'s
-  first cuts.
+  name. Only the test split stores `_shortest_prefix_len`, which `read_split` turns into the
+  `Log`'s shortest scored prefix lengths.
 - The Hub holds one tag per pseval release, and `load_benchmark` downloads the tag of the
   installed version.
 
@@ -49,9 +49,11 @@ from it.
 - `split_log` fixes the order: outlier percentiles of duration and length on the log as read,
   then the late-start filter on what they leave, then sorting, inter-event minutes, and the
   split. Reordering these steps changes which cases survive.
-- The split is out of time. Train keeps cases finished before the separation; test keeps cases
-  still running at it. A test case crossing the separation keeps its earlier events, and its
-  first cut is the first prefix reaching past the separation. An earlier prefix ends before
+- The split is out of time. Cases are ranked by start with a stable sort, ties broken by case
+  id, and the separation is the start of the case ranked at the `1 - test_fraction` quantile.
+  Train keeps cases finished before the separation; test keeps cases still running at it. A test
+  case ranked before the separation keeps its earlier events, and its shortest scored prefix is
+  the first reaching past the separation. An earlier prefix ends before
   train does, so the model would predict it with training data from its future; every scored
   prefix ends after all of train.
 - Validation is a seeded random sample of whole train cases, not a time slice: a slice ending at

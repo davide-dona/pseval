@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 
 import pseval
-from pseval.metrics import PROPER_SCORES
+from pseval import metrics as pseval_metrics
 
 ALPHA = 0.05
 RESAMPLES = 10_000
@@ -16,7 +16,9 @@ def _by_case(models: dict[str, pseval.Scores]) -> tuple[np.ndarray, np.ndarray]:
     `[cases]`. Every model scores the same prefixes, as `pseval.skill` checks."""
     keys = ['case_id', 'prefix_len']
     frames = [scores.frame.sort_values(keys) for scores in models.values()]
-    values = np.stack([frame[list(PROPER_SCORES)].to_numpy() for frame in frames], axis=1)
+    values = np.stack(
+        [frame[list(pseval_metrics.PROPER_SCORES)].to_numpy() for frame in frames], axis=1
+    )
     cases = frames[0]['case_id'].to_numpy()
     starts = np.flatnonzero(np.r_[True, cases[1:] != cases[:-1]])
     return np.add.reduceat(values, starts, axis=0), np.diff(np.r_[starts, len(cases)])
@@ -58,9 +60,11 @@ def emphasis(models: dict[str, pseval.Scores]) -> pd.DataFrame:
         A boolean frame, one row per label and one column per proper score.
     """
     if len(models) < 2:
-        return pd.DataFrame(False, index=list(models), columns=list(PROPER_SCORES))
+        return pd.DataFrame(False, index=list(models), columns=list(pseval_metrics.PROPER_SCORES))
     totals, counts = _by_case(models)
     best = (totals.sum(axis=0) / counts.sum()).argmin(axis=0)
-    differences = totals - totals[:, best, np.arange(len(PROPER_SCORES))][:, None]
+    differences = totals - totals[:, best, np.arange(len(pseval_metrics.PROPER_SCORES))][:, None]
     bound = np.quantile(_bootstrap_means(differences, counts), ALPHA / (len(models) - 1), axis=0)
-    return pd.DataFrame(bound <= 0.0, index=list(models), columns=list(PROPER_SCORES))
+    return pd.DataFrame(
+        bound <= 0.0, index=list(models), columns=list(pseval_metrics.PROPER_SCORES)
+    )

@@ -1,22 +1,22 @@
+import dataclasses
 import math
+import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
-from time import perf_counter
 
+import omegaconf
 import torch
-from omegaconf import DictConfig
 from torch import optim
 
-from baselines.data.dataset import TraceCut, TraceDataset
-from baselines.models.autoregressive import AutoregressiveSuffixModel
-from baselines.runtime.adapter import seeded
-from baselines.training.loss import Loss
+from baselines.data import dataset
+from baselines.models import autoregressive
+from baselines.runtime import adapter as adapter_lib
+from baselines.training import loss as loss_lib
 
 # The validation metric that selects the checkpoint, lower is better, and its family.
 SELECTION_FAMILY, SELECTION_METRIC = 'joint', 'signature_kernel_score'
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class TrainingResult:
     """Selected checkpoint step, score, and training stop reason."""
 
@@ -26,16 +26,16 @@ class TrainingResult:
     reason: str
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class StepRecord:
     """An optimizer step: its learning rate and the loss of its batch, averaged over traces."""
 
     step: int
     learning_rate: float
-    train: Loss
+    train: loss_lib.Loss
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class ValidationRecord:
     """A validation check after an optimizer step.
 
@@ -49,8 +49,8 @@ class ValidationRecord:
     """
 
     step: int
-    train: Loss
-    validation: Loss
+    train: loss_lib.Loss
+    validation: loss_lib.Loss
     scores: dict[str, dict[str, float]]
     scoring_seconds: float
     selected: bool
@@ -72,17 +72,17 @@ def _lr_factor(step: int, *, warmup_steps: int, max_steps: int, min_lr_factor: f
 
 @torch.no_grad()
 def validate_loss(
-    model: AutoregressiveSuffixModel,
-    pairs: TraceDataset,
+    model: autoregressive.AutoregressiveSuffixModel,
+    pairs: dataset.PrefixSuffixDataset,
     *,
     batch_size: int,
     device: torch.device,
     seed: int,
-) -> Loss:
+) -> loss_lib.Loss:
     """Average the teacher-forced loss over validation pairs, with draws seeded by `seed`."""
-    with seeded(seed=seed, device=device):
+    with adapter_lib.seeded(seed=seed, device=device):
         model.eval()
-        totals = Loss()
+        totals = loss_lib.Loss()
         for batch in pairs.batches(batch_size=batch_size):
             batch = batch.to(device)
             _, metrics = model.compute_loss(model(batch), batch)
@@ -91,21 +91,21 @@ def validate_loss(
 
 
 def _epochs(
-    pairs: TraceDataset, *, batch_size: int, generator: torch.Generator
-) -> Iterator[TraceCut]:
-    """Training batches without end, every cut once per epoch, reshuffled every epoch."""
+    pairs: dataset.PrefixSuffixDataset, *, batch_size: int, generator: torch.Generator
+) -> Iterator[dataset.PrefixSuffixBatch]:
+    """Training batches without end, every pair once per epoch, reshuffled every epoch."""
     while True:
         yield from pairs.batches(batch_size=batch_size, generator=generator)
 
 
 def train(
     *,
-    model: AutoregressiveSuffixModel,
-    train_pairs: TraceDataset,
-    validation_pairs: TraceDataset,
+    model: autoregressive.AutoregressiveSuffixModel,
+    train_pairs: dataset.PrefixSuffixDataset,
+    validation_pairs: dataset.PrefixSuffixDataset,
     generator: torch.Generator,
     score: Callable[[], dict[str, dict[str, float]]],
-    config: DictConfig,
+    config: omegaconf.DictConfig,
     on_step: Callable[[StepRecord], None],
     on_validation: Callable[[ValidationRecord], None],
 ) -> TrainingResult:
@@ -142,7 +142,7 @@ def train(
     best_step = 0
     best_score = math.inf
     checks_without_improvement = 0
-    interval_totals, seen = Loss(), 0
+    interval_totals, seen = loss_lib.Loss(), 0
     batch_size = config.dataloader.batch_size
     train_batches = _epochs(train_pairs, batch_size=batch_size, generator=generator)
     while step < settings.max_steps:
@@ -174,9 +174,9 @@ def train(
         val_metrics = validate_loss(
             model, validation_pairs, batch_size=batch_size, device=device, seed=config.seed
         )
-        started = perf_counter()
+        started = time.perf_counter()
         scores = score()
-        scoring_seconds = perf_counter() - started
+        scoring_seconds = time.perf_counter() - started
         selection = scores[SELECTION_FAMILY][SELECTION_METRIC]
         selected = math.isfinite(selection) and selection < best_score
         on_validation(
@@ -189,7 +189,7 @@ def train(
                 selected=selected,
             )
         )
-        interval_totals, seen = Loss(), 0
+        interval_totals, seen = loss_lib.Loss(), 0
         if not math.isfinite(selection):
             raise ValueError(f'Nonfinite validation {SELECTION_METRIC}: {selection}')
         if best_score == math.inf or best_score - selection > abs(best_score) * (

@@ -1,35 +1,35 @@
+import dataclasses
 import zlib
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import Self
 
+import declarray
 import numpy as np
-from declarray import Checker
 
-from pseval.data import Cut, Forecast, Suffix
-from pseval.metrics.signature import SignatureKernel
+from pseval import data
+from pseval.metrics import signature
 
-# Seeds the uniform that breaks PIT ties, together with the cut.
+# Seeds the uniform that breaks PIT ties, together with the prefix.
 PIT_SEED = 42
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Pairing:
     """One prefix's forecast and the observed suffix it is scored against."""
 
-    cut: Cut
+    prefix: data.Prefix
     prefix_activities: tuple[str, ...]
-    forecast: Forecast
-    observed: Suffix
+    forecast: data.Forecast
+    observed: data.Suffix
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class MetricInputs:
     """One prefix's pairing and the values needed to compute its metrics."""
 
     # The prefix, its forecast, and its observed suffix.
     pairing: Pairing
-    # Uniform in [0, 1) breaking PIT ties, seeded by the cut alone.
+    # Uniform in [0, 1) breaking PIT ties, seeded by the prefix alone.
     pit_noise: float
     # [K + 1, K + 1] normalized signature kernel between the draws and, last, the observed suffix.
     signature_gram: np.ndarray
@@ -49,9 +49,9 @@ class MetricInputs:
         cls,
         pairings: Sequence[Pairing],
         *,
-        hard_checker: Checker,
-        soft_checker: Checker,
-        kernel: SignatureKernel,
+        hard_checker: declarray.Checker,
+        soft_checker: declarray.Checker,
+        kernel: signature.SignatureKernel,
         axes: Mapping[str, int],
     ) -> list[Self]:
         """Compute the inputs for a batch of prefixes.
@@ -106,7 +106,7 @@ class MetricInputs:
         ]
 
 
-def _draws_then_observed(pairing: Pairing) -> list[Suffix]:
+def _draws_then_observed(pairing: Pairing) -> list[data.Suffix]:
     """One prefix's draws, then its observed suffix."""
     return [*pairing.forecast, pairing.observed]
 
@@ -127,6 +127,6 @@ def _per_prefix(values: np.ndarray, pairings: Sequence[Pairing]) -> list[np.ndar
 
 
 def _pit_noise(pairing: Pairing) -> float:
-    """The uniform breaking one prefix's PIT ties, seeded by its cut."""
-    seed = (PIT_SEED, zlib.crc32(pairing.cut.case_id.encode()), pairing.cut.prefix_len)
+    """The uniform breaking one prefix's PIT ties, seeded by the prefix."""
+    seed = (PIT_SEED, zlib.crc32(pairing.prefix.case_id.encode()), pairing.prefix.length)
     return float(np.random.default_rng(seed).random())

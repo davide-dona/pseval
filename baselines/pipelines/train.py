@@ -1,26 +1,19 @@
 import hydra
+import omegaconf
 import torch
 import wandb
-from omegaconf import DictConfig, OmegaConf
 
 import pseval
-from baselines.data.codec import Codec
-from baselines.data.dataset import TraceDataset
-from baselines.models.autoregressive import build_model
-from baselines.pipelines.helpers import output_path
-from baselines.runtime.adapter import TorchSuffixModel
-from baselines.runtime.checkpoint import save_checkpoint
-from baselines.training.train import (
-    SELECTION_FAMILY,
-    SELECTION_METRIC,
-    StepRecord,
-    TrainingResult,
-    ValidationRecord,
-    train,
-)
+from baselines.data import codec as codec_lib
+from baselines.data import dataset
+from baselines.models import autoregressive
+from baselines.pipelines import helpers as pipeline_helpers
+from baselines.runtime import adapter as adapter_lib
+from baselines.runtime import checkpoint as checkpoint_lib
+from baselines.training import train
 
 
-def run(config: DictConfig) -> TrainingResult:
+def run(config: omegaconf.DictConfig) -> train.TrainingResult:
     """Train a baseline on a benchmark and keep the checkpoint its validation score selects."""
     benchmark = pseval.load_benchmark(config.data.name, root=config.benchmark_root)
     # Seeded before anything is built, so initialization, shuffling, and subsets reproduce.
@@ -28,16 +21,18 @@ def run(config: DictConfig) -> TrainingResult:
     generator = torch.Generator().manual_seed(config.seed)
     device = torch.device(config.device)
 
-    codec = Codec.fit(benchmark, config.data)
-    model = build_model(config.model, codec).to(device)
+    codec = codec_lib.Codec.fit(benchmark, config.data)
+    model = autoregressive.build_model(config.model, codec).to(device)
     parameters = sum(parameter.numel() for parameter in model.parameters())
     print(f'{config.model.label} on {config.data.name}: {parameters:,} parameters', flush=True)
 
-    train_pairs = TraceDataset(benchmark.train, codec)
-    validation_pairs = TraceDataset(benchmark.validation, codec).subset(
+    train_pairs = dataset.PrefixSuffixDataset(benchmark.train, codec)
+    validation_pairs = dataset.PrefixSuffixDataset(benchmark.validation, codec).subset(
         size=config.training.validation_pairs, generator=generator
     )
-    adapter = TorchSuffixModel(model, codec, device=device, max_rows=config.inference.max_rows)
+    adapter = adapter_lib.TorchSuffixModel(
+        model, codec, device=device, max_rows=config.inference.max_rows
+    )
     print(
         f'Training on {len(train_pairs):,} pairs, reporting the loss on '
         f'{len(validation_pairs):,} validation pairs and scoring at most '
@@ -45,19 +40,19 @@ def run(config: DictConfig) -> TrainingResult:
         flush=True,
     )
 
-    experiment_config = OmegaConf.to_container(config, resolve=True)
-    checkpoint = output_path('best.pt')
+    experiment_config = omegaconf.OmegaConf.to_container(config, resolve=True)
+    checkpoint = pipeline_helpers.output_path('best.pt')
 
     step_width = len(str(config.training.max_steps))
 
-    def on_step(record: StepRecord) -> None:
+    def on_step(record: train.StepRecord) -> None:
         wandb.log(
             {'train/lr': record.learning_rate}
             | {f'train/{key}': value for key, value in record.train.as_metrics().items()},
             step=record.step,
         )
 
-    def on_validation(record: ValidationRecord) -> None:
+    def on_validation(record: train.ValidationRecord) -> None:
         wandb.log(
             {f'val/{key}': value for key, value in record.validation.as_metrics().items()}
             | {
@@ -75,7 +70,7 @@ def run(config: DictConfig) -> TrainingResult:
             flush=True,
         )
         if record.selected:
-            save_checkpoint(
+            checkpoint_lib.save_checkpoint(
                 model,
                 config=experiment_config,
                 benchmark=benchmark.digest,
@@ -97,9 +92,11 @@ def run(config: DictConfig) -> TrainingResult:
         tags=[config.data.name, config.model.label],
         config=experiment_config,
     )
-    wandb.define_metric(f'validation_{SELECTION_FAMILY}/{SELECTION_METRIC}', summary='min')
+    wandb.define_metric(
+        f'validation_{train.SELECTION_FAMILY}/{train.SELECTION_METRIC}', summary='min'
+    )
     try:
-        result = train(
+        result = train.train(
             model=model,
             train_pairs=train_pairs,
             validation_pairs=validation_pairs,
@@ -121,13 +118,13 @@ def run(config: DictConfig) -> TrainingResult:
         wandb.finish()
     print(
         f'Finished after {result.step} steps ({result.reason}); selected step '
-        f'{result.best_step} with {SELECTION_METRIC} {result.selection_score:.4f}'
+        f'{result.best_step} with {train.SELECTION_METRIC} {result.selection_score:.4f}'
     )
     return result
 
 
 @hydra.main(version_base='1.3', config_path='../config', config_name='train')
-def main(config: DictConfig) -> None:
+def main(config: omegaconf.DictConfig) -> None:
     run(config)
 
 

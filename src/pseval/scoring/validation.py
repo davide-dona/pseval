@@ -1,15 +1,15 @@
 import numpy as np
 import pandas as pd
 
-from pseval.benchmark import Benchmark
-from pseval.metrics import METRIC_FAMILIES
-from pseval.model import SuffixModel, batch_seed, forecast
-from pseval.scoring.summary import means
+from pseval import benchmark as benchmark_lib
+from pseval import model as model_lib
+from pseval.metrics import columns as metric_columns
+from pseval.scoring import summary as summary_lib
 
 
 def validate(
-    model: SuffixModel,
-    benchmark: Benchmark,
+    model: model_lib.SuffixModel,
+    benchmark: benchmark_lib.Benchmark,
     *,
     max_prefixes: int | None = None,
     num_samples: int = 32,
@@ -41,25 +41,28 @@ def validate(
         raise ValueError('max_prefixes must be at least one')
     # Prepare the validation data, sorted by prefix length as generation does
     log = benchmark.validation
-    cuts = log.cuts()
-    if max_prefixes is not None and max_prefixes < len(cuts):
-        drawn = np.random.default_rng(seed).choice(len(cuts), size=max_prefixes, replace=False)
-        cuts = [cuts[index] for index in drawn]
-    cuts = sorted(cuts, key=lambda cut: cut.prefix_len)
+    prefixes = log.prefixes()
+    if max_prefixes is not None and max_prefixes < len(prefixes):
+        drawn = np.random.default_rng(seed).choice(len(prefixes), size=max_prefixes, replace=False)
+        prefixes = [prefixes[index] for index in drawn]
+    prefixes = sorted(prefixes, key=lambda prefix: prefix.length)
 
     scorer = benchmark.scorer
     scores = []
     # Score the prefixes in batches, to avoid memory blowup on large logs
-    for batch, start in enumerate(range(0, len(cuts), batch_size)):
-        batch_cuts = cuts[start : start + batch_size]
+    for batch, start in enumerate(range(0, len(prefixes), batch_size)):
+        batch_prefixes = prefixes[start : start + batch_size]
         # Draw the suffixes from the model, then score them
-        forecasts = forecast(
-            model, log.prefixes(batch_cuts), num_samples, seed=batch_seed(seed, batch)
+        forecasts = model_lib.forecast(
+            model, log.batch(batch_prefixes), num_samples, seed=model_lib.batch_seed(seed, batch)
         )
         scores.append(
             scorer.score(
-                log, list(zip(batch_cuts, forecasts, strict=True)), num_samples=num_samples
+                log, list(zip(batch_prefixes, forecasts, strict=True)), num_samples=num_samples
             )
         )
-    overall = means(pd.concat(scores, ignore_index=True))
-    return {family: {key: overall[key] for key in keys} for family, keys in METRIC_FAMILIES.items()}
+    overall = summary_lib.means(pd.concat(scores, ignore_index=True))
+    return {
+        family: {key: overall[key] for key in keys}
+        for family, keys in metric_columns.METRIC_FAMILIES.items()
+    }

@@ -1,9 +1,9 @@
-from dataclasses import asdict, dataclass
+import dataclasses
 
 import torch
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class Loss:
     """The loss of one pass and its terms, each a sum over the batch's traces."""
 
@@ -28,7 +28,7 @@ class Loss:
 
     def as_metrics(self) -> dict[str, float]:
         """The terms by name, for logging."""
-        return asdict(self)
+        return dataclasses.asdict(self)
 
 
 def reconstruction_loss(

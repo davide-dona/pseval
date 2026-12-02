@@ -1,7 +1,7 @@
 import pandas as pd
 
-from baselines.report import Summaries
-from baselines.report.style import DATASETS, LOG_STYLE, MODELS
+from baselines import report
+from baselines.report import style as style_lib
 
 # The header of each proper score, in `PROPER_SCORES` order, under its group's.
 SKILL_HEADERS = {
@@ -20,12 +20,12 @@ def _body(blocks: dict[str, list[list[str]]]) -> list[str]:
     for dataset, rows in blocks.items():
         if lines:
             lines.append(r'\midrule')
-        lines.append(f'  \\multirow{{{len(rows)}}}{{*}}{{{DATASETS[dataset]}}}')
+        lines.append(f'  \\multirow{{{len(rows)}}}{{*}}{{{style_lib.DATASETS[dataset]}}}')
         lines.extend('   & ' + ' & '.join(cells) + r' \\' for cells in rows)
     return lines
 
 
-def skill_table(skills: Summaries, marked: dict[str, pd.DataFrame]) -> str:
+def skill_table(skills: report.Summaries, marked: dict[str, pd.DataFrame]) -> str:
     """Render the skill of every proper score, one row per dataset and model.
 
     Args:
@@ -38,7 +38,7 @@ def skill_table(skills: Summaries, marked: dict[str, pd.DataFrame]) -> str:
     blocks = {
         dataset: [
             [
-                MODELS[label].label,
+                style_lib.MODELS[label].label,
                 *(
                     rf'\textbf{{{value:.3f}}}'
                     if marked[dataset].loc[label, key]
@@ -71,7 +71,7 @@ def skill_table(skills: Summaries, marked: dict[str, pd.DataFrame]) -> str:
     )
 
 
-def conformance_table(means: Summaries) -> str:
+def conformance_table(means: report.Summaries) -> str:
     """Render the rate of fully conforming draws, one row per dataset and model, with the
     observed log's rate.
 
@@ -84,11 +84,14 @@ def conformance_table(means: Summaries) -> str:
     blocks = {
         dataset: [
             *(
-                [MODELS[label].label, f'{summary.overall["full_conformance_sample_rate"]:.3f}']
+                [
+                    style_lib.MODELS[label].label,
+                    f'{summary.overall["full_conformance_sample_rate"]:.3f}',
+                ]
                 for label, summary in models.items()
             ),
             [
-                LOG_STYLE.label,
+                style_lib.LOG_STYLE.label,
                 f'{next(iter(models.values())).overall["full_conformance_observed"]:.3f}',
             ],
         ]

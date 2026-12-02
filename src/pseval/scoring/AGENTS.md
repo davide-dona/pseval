@@ -17,7 +17,7 @@ to the numbers a paper reports. It also scores validation prefixes in memory for
 ## Contracts
 
 - `score` rejects a generations file from another benchmark digest, not answering every test
-  cut exactly once, or holding different draw counts across prefixes. `Scorer.score` checks each prefix's draws
+  prefix exactly once, or holding different draw counts across prefixes. `Scorer.score` checks each prefix's draws
   again, including their names against the vocabulary, since the file may come from outside `generate`.
 - Workers are spawned, not forked, so each opens its own CUDA context. `score` reads the test
   split once and sends it with the scorer to every worker, which opens its own generations file,

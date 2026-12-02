@@ -1,25 +1,25 @@
+import dataclasses
+import functools
+import itertools
 import json
+import pathlib
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
-from functools import cached_property
-from itertools import pairwise
-from pathlib import Path
 from typing import Self
 
+import declarray
 import numpy as np
 import pandas as pd
-from declarray import Checker, DeclareModel, mine
 
-from pseval.data import ACTIVITY_KEY, CASE_KEY, Cut, Forecast, Log, Suffix
-from pseval.metrics.columns import METRIC_KEYS, PrefixScores
-from pseval.metrics.inputs import MetricInputs, Pairing
-from pseval.metrics.signature import SignatureKernel
+from pseval import data
+from pseval.metrics import columns as metric_columns
+from pseval.metrics import inputs as inputs_lib
+from pseval.metrics import signature
 
 # The vocabulary entry an activity unseen in the train split is scored as.
 UNK = 'UNK'
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Scorer:
     """The scorer fitted on a benchmark's train split, and the scoring it drives.
 
@@ -31,14 +31,14 @@ class Scorer:
 
     vocabulary: tuple[str, ...]
     max_suffix_length: int
-    hard: DeclareModel
-    soft: DeclareModel
-    kernel: SignatureKernel
+    hard: declarray.DeclareModel
+    soft: declarray.DeclareModel
+    kernel: signature.SignatureKernel
 
     @classmethod
     def fit(
         cls,
-        train: Log,
+        train: data.Log,
         *,
         max_suffix_length: int,
         declare_hard_min_support: float,
@@ -59,12 +59,12 @@ class Scorer:
             ValueError: If the train split holds an activity named `UNK`.
         """
         events = train.events
-        activities = events[ACTIVITY_KEY].astype(str)
+        activities = events[data.ACTIVITY_KEY].astype(str)
         if (activities == UNK).any():
             raise ValueError(f'The train split holds an activity named {UNK}')
         vocabulary = (*sorted(activities.unique().tolist()), UNK)
-        traces = activities.groupby(events[CASE_KEY], sort=False).agg(list).tolist()
-        hard = mine(
+        traces = activities.groupby(events[data.CASE_KEY], sort=False).agg(list).tolist()
+        hard = declarray.mine(
             traces,
             min_support=declare_hard_min_support,
             min_confidence=declare_hard_min_confidence,
@@ -80,7 +80,7 @@ class Scorer:
             kernel=kernel,
         )
 
-    def save(self, *, path: Path, hard: Path, soft: Path) -> None:
+    def save(self, *, path: pathlib.Path, hard: pathlib.Path, soft: pathlib.Path) -> None:
         """Write the fitted scorer as a benchmark stores it.
 
         Args:
@@ -98,37 +98,39 @@ class Scorer:
         path.write_text(json.dumps(payload, indent=4) + '\n')
 
     @classmethod
-    def load(cls, *, path: Path, hard: Path, soft: Path) -> Self:
+    def load(cls, *, path: pathlib.Path, hard: pathlib.Path, soft: pathlib.Path) -> Self:
         """Read a fitted scorer written by `save`."""
         payload = json.loads(path.read_bytes())
         return cls(
             vocabulary=tuple(payload['vocabulary']),
             max_suffix_length=int(payload['max_suffix_length']),
-            hard=DeclareModel.load(hard),
-            soft=DeclareModel.load(soft),
-            kernel=SignatureKernel.from_dict(payload['signature_kernel']),
+            hard=declarray.DeclareModel.load(hard),
+            soft=declarray.DeclareModel.load(soft),
+            kernel=signature.SignatureKernel.from_dict(payload['signature_kernel']),
         )
 
-    @cached_property
+    @functools.cached_property
     def axes(self) -> dict[str, int]:
         """Each vocabulary name to its index, its signature kernel axis."""
         return {name: index for index, name in enumerate(self.vocabulary)}
 
-    @cached_property
-    def hard_checker(self) -> Checker:
+    @functools.cached_property
+    def hard_checker(self) -> declarray.Checker:
         """A checker of activity name traces against the hard Declare model."""
-        return Checker(self.hard)
+        return declarray.Checker(self.hard)
 
-    @cached_property
-    def soft_checker(self) -> Checker:
+    @functools.cached_property
+    def soft_checker(self) -> declarray.Checker:
         """A checker of activity name traces against the soft Declare model."""
-        return Checker(self.soft)
+        return declarray.Checker(self.soft)
 
-    def require_forecast(self, cut: Cut, forecast: Forecast, *, num_samples: int) -> None:
+    def require_forecast(
+        self, prefix: data.Prefix, forecast: data.Forecast, *, num_samples: int
+    ) -> None:
         """Require one prefix's forecast to honor the protocol contract.
 
         Args:
-            cut: The prefix.
+            prefix: The prefix.
             forecast: Its forecast.
             num_samples: How many draws the prefix was asked for.
 
@@ -139,27 +141,31 @@ class Scorer:
         if num_samples < 2:
             raise ValueError('Every metric needs at least two draws per prefix')
         if len(forecast) != num_samples:
-            raise ValueError(f'{cut} has {len(forecast)} draws instead of {num_samples}')
+            raise ValueError(f'{prefix} has {len(forecast)} draws instead of {num_samples}')
         if forecast.lengths.max() > self.max_suffix_length:
-            raise ValueError(f'{cut} has a draw longer than the cap of {self.max_suffix_length}')
+            raise ValueError(f'{prefix} has a draw longer than the cap of {self.max_suffix_length}')
         outside = {name for names in forecast.activities for name in names}.difference(self.axes)
         if outside:
-            raise ValueError(f'{cut} has draws outside the vocabulary: {sorted(outside)!r}')
+            raise ValueError(f'{prefix} has draws outside the vocabulary: {sorted(outside)!r}')
         minutes = np.concatenate(
             [np.zeros(0), *(draw.inter_event_time_minutes for draw in forecast)]
         )
         if not np.isfinite(minutes).all() or (minutes < 0).any():
-            raise ValueError(f'{cut} has a negative or non-finite draw time')
+            raise ValueError(f'{prefix} has a negative or non-finite draw time')
 
     def score(
-        self, log: Log, forecasts: Sequence[tuple[Cut, Forecast]], *, num_samples: int
+        self,
+        log: data.Log,
+        forecasts: Sequence[tuple[data.Prefix, data.Forecast]],
+        *,
+        num_samples: int,
     ) -> pd.DataFrame:
         """Score a batch of prefixes against their observed suffixes.
 
         Observed activities outside the vocabulary, unseen in train, are scored as `UNK`.
 
         Args:
-            log: The split the prefixes were cut from.
+            log: The split the prefixes were taken from.
             forecasts: Each prefix and its forecast.
             num_samples: How many draws each prefix was asked for.
 
@@ -169,29 +175,34 @@ class Scorer:
         Raises:
             ValueError: If a forecast breaks the protocol contract, as `require_forecast` checks.
         """
-        for cut, forecast in forecasts:
-            self.require_forecast(cut, forecast, num_samples=num_samples)
-        batch = MetricInputs.of_batch(
-            [self._pairing(log, cut, forecast) for cut, forecast in forecasts],
+        for prefix, forecast in forecasts:
+            self.require_forecast(prefix, forecast, num_samples=num_samples)
+        batch = inputs_lib.MetricInputs.of_batch(
+            [self._pairing(log, prefix, forecast) for prefix, forecast in forecasts],
             hard_checker=self.hard_checker,
             soft_checker=self.soft_checker,
             kernel=self.kernel,
             axes=self.axes,
         )
         return pd.DataFrame(
-            [PrefixScores.of(inputs) for inputs in batch],
-            columns=list(METRIC_KEYS),
+            [metric_columns.PrefixScores.of(inputs) for inputs in batch],
+            columns=list(metric_columns.METRIC_KEYS),
             dtype=np.float64,
         )
 
-    def _pairing(self, log: Log, cut: Cut, forecast: Forecast) -> Pairing:
+    def _pairing(
+        self, log: data.Log, prefix: data.Prefix, forecast: data.Forecast
+    ) -> inputs_lib.Pairing:
         """Join one prefix's forecast with its prefix and observed suffix from `log`."""
-        activities, minutes = log.suffix_trace(cut)
-        return Pairing(
-            cut=cut,
-            prefix_activities=self._known(log.prefix_activities(cut)),
+        observed = log.suffix(prefix)
+        return inputs_lib.Pairing(
+            prefix=prefix,
+            prefix_activities=self._known(log.prefix_activities(prefix)),
             forecast=forecast,
-            observed=Suffix(activities=self._known(activities), inter_event_time_minutes=minutes),
+            observed=data.Suffix(
+                activities=self._known(observed.activities),
+                inter_event_time_minutes=observed.inter_event_time_minutes,
+            ),
         )
 
     def _known(self, names: Iterable[str]) -> tuple[str, ...]:
@@ -199,13 +210,13 @@ class Scorer:
         return tuple(name if name in self.axes else UNK for name in names)
 
 
-def _mine_soft(traces: list[list[str]], *, max_cardinality: int) -> DeclareModel:
+def _mine_soft(traces: list[list[str]], *, max_cardinality: int) -> declarray.DeclareModel:
     """Mine every rule some train trace witnesses, at confidence 0.
 
     A support of one trace in the split keeps exactly the witnessed rules, whose non-vacuous
     satisfaction the support score forecasts.
     """
-    return mine(
+    return declarray.mine(
         traces,
         min_support=1.0 / len(traces),
         min_confidence=0.0,
@@ -213,12 +224,12 @@ def _mine_soft(traces: list[list[str]], *, max_cardinality: int) -> DeclareModel
     )
 
 
-def _fit_kernel(train: Log, *, vocabulary: tuple[str, ...]) -> SignatureKernel:
+def _fit_kernel(train: data.Log, *, vocabulary: tuple[str, ...]) -> signature.SignatureKernel:
     """Calibrate the signature kernel on the longest suffix of every training case.
 
     A case's longest suffix follows its first event, since every prefix holds at least one event,
     so its inter-event times are all measured from a real preceding event.
     """
     minutes = train.inter_event_minutes()
-    suffixes = [minutes[a + 1 : b] for a, b in pairwise(train.case_offsets)]
-    return SignatureKernel.fit(suffixes, alphabet=len(vocabulary))
+    suffixes = [minutes[a + 1 : b] for a, b in itertools.pairwise(train.case_offsets)]
+    return signature.SignatureKernel.fit(suffixes, alphabet=len(vocabulary))

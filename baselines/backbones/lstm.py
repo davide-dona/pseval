@@ -1,12 +1,12 @@
 import math
 
+import omegaconf
 import torch
-from omegaconf import DictConfig
 from torch import nn
 
-from baselines.data.dataset import Events
-from baselines.modules.dropout import DropoutScheme, DropoutSite
-from baselines.modules.embeddings import EmbeddingInput, EventContentEmbedding
+from baselines.data import dataset
+from baselines.modules import dropout as dropout_lib
+from baselines.modules import embeddings
 
 # Per-layer hidden and cell states, `[B, D]` each.
 LSTMState = list[tuple[torch.Tensor, torch.Tensor]]
@@ -46,7 +46,9 @@ class GateDropoutLSTMCell(nn.Module):
     recurrence.
     """
 
-    def __init__(self, *, input_size: int, hidden_size: int, dropout: DropoutSite) -> None:
+    def __init__(
+        self, *, input_size: int, hidden_size: int, dropout: dropout_lib.DropoutSite
+    ) -> None:
         super().__init__()
         bound = 1.0 / math.sqrt(hidden_size)
         # Initialized as `nn.LSTM`: every weight and bias uniform in [-bound, bound].
@@ -105,11 +107,11 @@ class LSTMBackbone(nn.Module):
 
     def __init__(
         self,
-        config: DictConfig,
-        content: EventContentEmbedding,
+        config: omegaconf.DictConfig,
+        content: embeddings.EventContentEmbedding,
         *,
         d_model: int,
-        dropout: DropoutScheme,
+        dropout: dropout_lib.DropoutScheme,
     ) -> None:
         """
         Args:
@@ -119,18 +121,22 @@ class LSTMBackbone(nn.Module):
             dropout: The dropout of every site; without attention, its attention rate is unused.
         """
         super().__init__()
-        self.encoder_input = EmbeddingInput(content, d_model=d_model, dropout=dropout.site)
+        self.encoder_input = embeddings.EmbeddingInput(
+            content, d_model=d_model, dropout=dropout.site
+        )
         self.encoder_cells = nn.ModuleList(
             GateDropoutLSTMCell(input_size=d_model, hidden_size=d_model, dropout=dropout.site)
             for _ in range(config.num_layers)
         )
-        self.decoder_input = EmbeddingInput(content, d_model=d_model, dropout=dropout.site)
+        self.decoder_input = embeddings.EmbeddingInput(
+            content, d_model=d_model, dropout=dropout.site
+        )
         self.decoder_cells = nn.ModuleList(
             GateDropoutLSTMCell(input_size=d_model, hidden_size=d_model, dropout=dropout.site)
             for _ in range(config.num_layers)
         )
 
-    def encode(self, prefix: Events) -> LSTMState:
+    def encode(self, prefix: dataset.Events) -> LSTMState:
         """Read prefix events `[B, P]` and return each layer's state at the row's last event."""
         embedded = self.encoder_input(prefix)
         zeros = embedded.new_zeros(size=(embedded.size(dim=0), embedded.size(dim=2)))
@@ -142,7 +148,7 @@ class LSTMBackbone(nn.Module):
         )
         return states
 
-    def decode(self, inputs: Events, prefix: LSTMState) -> torch.Tensor:
+    def decode(self, inputs: dataset.Events, prefix: LSTMState) -> torch.Tensor:
         """Read every teacher-forced decoder input `[B, T]` in order.
 
         Returns:
@@ -153,13 +159,13 @@ class LSTMBackbone(nn.Module):
         )
         return outputs
 
-    def start(self, prefix: Events, *, max_steps: int) -> LSTMState:
+    def start(self, prefix: dataset.Events, *, max_steps: int) -> LSTMState:
         """Encode prefix events `[B, P]` for a generation: the decoder starts from the encoder's
         final states."""
         return self.encode(prefix)
 
     def step(
-        self, inputs: Events, state: LSTMState, *, position: int
+        self, inputs: dataset.Events, state: LSTMState, *, position: int
     ) -> tuple[torch.Tensor, LSTMState]:
         """Read the decoder input `[B, 1]` of the next suffix slot.
 

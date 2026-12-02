@@ -44,7 +44,7 @@ joining each with its prefix and observed suffix as a `Pairing`; file handling b
 - Averaged point errors, such as the mean distance or signed error of the draws to the
   observation, are improper and reward collapse onto the most frequent suffix. No column holds
   one. A score's error term is left out too, since it is the score plus its spread.
-- The PIT noise is seeded from the cut alone, so a score never depends on the batch or the
+- The PIT noise is seeded from the prefix alone, so a score never depends on the batch or the
   worker that computed it.
 - The signature kernel has the linear static kernel and the fixed `PATH_SCALE`; only the time
   scale is fitted. pySigLib's polynomial solver computes it on the current CUDA device, in
