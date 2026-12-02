@@ -1,17 +1,17 @@
+import functools
 import hashlib
 import json
-from functools import cached_property
-from importlib.metadata import version
-from pathlib import Path
+import pathlib
+from importlib import metadata
 
 import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from pseval.data import CASE_KEY, Log
-from pseval.metrics.scorer import Scorer
-from pseval.record import Record, digest
+from pseval import data
+from pseval import record as record_lib
+from pseval.metrics import scorer as scorer_lib
 
 # The Hugging Face dataset repository holding the published benchmarks, one directory per dataset
 # and one tag per pseval release.
@@ -35,21 +35,21 @@ SPLITS = ('train', 'validation', 'test')
 # benchmark and name its digest in their record.
 REFERENCE_SCORES = 'reference_scores.parquet'
 
-# The first cut of each case, a column of the test split only. It is 1 except on the test cases
-# running across the split separation, whose prefixes ending before it would be predicted with
-# training data from their future.
-PREFIX_START_KEY = '_prefix_start'
+# The length of each case's shortest scored prefix, a column of the test split only. It is 1
+# except on the test cases running across the split separation, whose prefixes ending before it
+# would be predicted with training data from their future.
+SHORTEST_PREFIX_LEN_KEY = '_shortest_prefix_len'
 
 
 class Benchmark:
     """One dataset's benchmark: a directory holding `FILES` and the reference scores.
 
     `train` and `validation` are what a model may learn and select from. The test split is
-    reachable only through `pseval.generate`, which cuts its prefixes and hands a model nothing
+    reachable only through `pseval.generate`, which takes its prefixes and hands a model nothing
     past a prefix's last event.
     """
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: pathlib.Path) -> None:
         """
         Args:
             directory: The benchmark directory.
@@ -57,20 +57,22 @@ class Benchmark:
         Raises:
             ValueError: If the splits hold different records.
         """
-        records = [Record.from_schema(pq.read_schema(directory / FILES[s])) for s in SPLITS]
+        records = [
+            record_lib.Record.from_schema(pq.read_schema(directory / FILES[s])) for s in SPLITS
+        ]
         if any(record != records[0] for record in records):
             raise ValueError(f'The splits under {directory} hold different records')
         self._directory = directory
         self._dataset = records[0].dataset
         self._digest = _directory_digest(directory)
-        self._scorer = Scorer.load(
+        self._scorer = scorer_lib.Scorer.load(
             path=directory / FILES['scorer'],
             hard=directory / FILES['declare_hard'],
             soft=directory / FILES['declare_soft'],
         )
 
     @property
-    def directory(self) -> Path:
+    def directory(self) -> pathlib.Path:
         return self._directory
 
     @property
@@ -96,34 +98,34 @@ class Benchmark:
         return self._scorer.max_suffix_length
 
     @property
-    def scorer(self) -> Scorer:
+    def scorer(self) -> scorer_lib.Scorer:
         """The scorer fitted on train."""
         return self._scorer
 
-    @cached_property
-    def train(self) -> Log:
+    @functools.cached_property
+    def train(self) -> data.Log:
         return read_split(self._directory / FILES['train'])
 
-    @cached_property
-    def validation(self) -> Log:
+    @functools.cached_property
+    def validation(self) -> data.Log:
         return read_split(self._directory / FILES['validation'])
 
-    def _test(self) -> Log:
-        """The test split, cut only by `pseval.generate` and read by scoring."""
+    def _test(self) -> data.Log:
+        """The test split, read only by `pseval.generate` and by scoring."""
         return read_split(self._directory / FILES['test'])
 
-    def _reference_scores(self) -> Path:
+    def _reference_scores(self) -> pathlib.Path:
         """The scores of the unconditional reference."""
         return self._directory / REFERENCE_SCORES
 
 
-def _directory_digest(directory: Path) -> str:
+def _directory_digest(directory: pathlib.Path) -> str:
     """Return the digest of a benchmark directory: the SHA-256 of the digests of its `FILES`."""
-    digests = {name: digest(directory / file) for name, file in FILES.items()}
+    digests = {name: record_lib.digest(directory / file) for name, file in FILES.items()}
     return hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()
 
 
-def load_benchmark(dataset: str, *, root: str | Path | None = None) -> Benchmark:
+def load_benchmark(dataset: str, *, root: str | pathlib.Path | None = None) -> Benchmark:
     """Load a benchmark.
 
     Args:
@@ -135,15 +137,15 @@ def load_benchmark(dataset: str, *, root: str | Path | None = None) -> Benchmark
         ValueError: If the root holds no benchmark of that dataset under its name.
     """
     if root is None:
-        from huggingface_hub import snapshot_download
+        import huggingface_hub
 
-        root = snapshot_download(
+        root = huggingface_hub.snapshot_download(
             repo_id=HUB_REPOSITORY,
             repo_type='dataset',
-            revision=f'v{version("pseval")}',
+            revision=f'v{metadata.version("pseval")}',
             allow_patterns=f'{dataset}/**',
         )
-    root = Path(root)
+    root = pathlib.Path(root)
     if not (root / dataset).is_dir():
         raise ValueError(f'No {dataset!r} benchmark under {root}')
     benchmark = Benchmark(root / dataset)
@@ -153,7 +155,11 @@ def load_benchmark(dataset: str, *, root: str | Path | None = None) -> Benchmark
 
 
 def write_split(
-    events: pd.DataFrame, path: Path, record: Record, *, first_cuts: pd.Series | None = None
+    events: pd.DataFrame,
+    path: pathlib.Path,
+    record: record_lib.Record,
+    *,
+    shortest_prefix_lens: pd.Series | None = None,
 ) -> None:
     """Write one split of a benchmark.
 
@@ -161,19 +167,25 @@ def write_split(
         events: The split's events, each case's rows consecutive and in time order.
         path: Destination file.
         record: The benchmark's record, stored in the split's metadata.
-        first_cuts: The first cut of every case, indexed by case, stored for the test split.
+        shortest_prefix_lens: The shortest scored prefix length of every case, indexed by case,
+            stored for the test split.
     """
-    if first_cuts is not None:
-        events = events.assign(**{PREFIX_START_KEY: events[CASE_KEY].map(first_cuts)})
+    if shortest_prefix_lens is not None:
+        events = events.assign(
+            **{SHORTEST_PREFIX_LEN_KEY: events[data.CASE_KEY].map(shortest_prefix_lens)}
+        )
     table = pa.Table.from_pandas(events, preserve_index=False)
     pq.write_table(table.cast(record.attach_to(table.schema)), path)
 
 
-def read_split(path: Path) -> Log:
-    """Read one split written by `write_split`, with the first cuts it stores when it has them."""
+def read_split(path: pathlib.Path) -> data.Log:
+    """Read one split written by `write_split`, with the shortest scored prefix lengths it
+    stores when it has them."""
     events = pd.read_parquet(path)
-    if PREFIX_START_KEY not in events.columns:
-        return Log(events)
-    first_rows = events[CASE_KEY].ne(events[CASE_KEY].shift()).to_numpy()
-    prefix_starts = events.loc[first_rows, PREFIX_START_KEY].to_numpy(np.int64)
-    return Log(events.drop(columns=PREFIX_START_KEY), prefix_starts=prefix_starts)
+    if SHORTEST_PREFIX_LEN_KEY not in events.columns:
+        return data.Log(events)
+    first_rows = events[data.CASE_KEY].ne(events[data.CASE_KEY].shift()).to_numpy()
+    shortest_prefix_lens = events.loc[first_rows, SHORTEST_PREFIX_LEN_KEY].to_numpy(np.int64)
+    return data.Log(
+        events.drop(columns=SHORTEST_PREFIX_LEN_KEY), shortest_prefix_lens=shortest_prefix_lens
+    )

@@ -1,10 +1,10 @@
+import dataclasses
 import logging
-from dataclasses import dataclass
 
 import matplotlib as mpl
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class ModelStyle:
     """A model's display label and line style."""
 

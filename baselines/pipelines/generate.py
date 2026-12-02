@@ -1,21 +1,21 @@
-from pathlib import Path
+import pathlib
 
 import hydra
+import omegaconf
 import torch
-from omegaconf import DictConfig
 
 import pseval
-from baselines.pipelines.helpers import output_path
-from baselines.runtime.adapter import TorchSuffixModel
-from baselines.runtime.checkpoint import load_checkpoint, restore_model
+from baselines.pipelines import helpers as pipeline_helpers
+from baselines.runtime import adapter as adapter_lib
+from baselines.runtime import checkpoint as checkpoint_lib
 
 
-def run(config: DictConfig) -> Path:
+def run(config: omegaconf.DictConfig) -> pathlib.Path:
     """Draw a trained model's suffixes for every test prefix through `pseval.generate`."""
-    checkpoint = load_checkpoint(Path(config.train_dir) / 'best.pt')
+    checkpoint = checkpoint_lib.load_checkpoint(pathlib.Path(config.train_dir) / 'best.pt')
     trained = checkpoint['config']
     benchmark = pseval.load_benchmark(trained['data']['name'], root=config.benchmark_root)
-    model, codec = restore_model(checkpoint, benchmark)
+    model, codec = checkpoint_lib.restore_model(checkpoint, benchmark)
     device = torch.device(config.device)
     label = trained['model']['label']
     print(
@@ -24,9 +24,11 @@ def run(config: DictConfig) -> Path:
         flush=True,
     )
     path = pseval.generate(
-        TorchSuffixModel(model.to(device), codec, device=device, max_rows=config.max_rows),
+        adapter_lib.TorchSuffixModel(
+            model.to(device), codec, device=device, max_rows=config.max_rows
+        ),
         benchmark,
-        output_path('generations.parquet'),
+        pipeline_helpers.output_path('generations.parquet'),
         label=label,
         num_samples=config.num_samples,
         seed=config.seed,
@@ -37,7 +39,7 @@ def run(config: DictConfig) -> Path:
 
 
 @hydra.main(version_base='1.3', config_path='../config', config_name='generate')
-def main(config: DictConfig) -> None:
+def main(config: omegaconf.DictConfig) -> None:
     run(config)
 
 

@@ -1,11 +1,11 @@
+import dataclasses
 import math
-from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Summary:
     """One value per metric, overall and by length: equal-weight means, or their skill.
 

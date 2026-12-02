@@ -1,12 +1,12 @@
+import dataclasses
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import Self
 
 import numpy as np
 import pysiglib
 import torch
 
-from pseval.data import Suffix
+from pseval import data
 
 # Factor applied to every path, so an activity step has length 1/2. Scaling a path by `s` scales
 # signature level `m` by `s**m`, so it sets which levels dominate the kernel: at 1/2, swapping two
@@ -24,7 +24,7 @@ CHUNK_CELLS = 1 << 26
 _DEVICE = torch.device('cuda')
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class SignatureKernel:
     """Cosine-normalized signature kernel between suffixes, with the linear static kernel.
 
@@ -63,7 +63,7 @@ class SignatureKernel:
         """The calibration as stored in a benchmark."""
         return {'time_scale': self.time_scale, 'alphabet': self.alphabet}
 
-    def embed(self, suffix: Suffix, *, axes: Mapping[str, int]) -> np.ndarray:
+    def embed(self, suffix: data.Suffix, *, axes: Mapping[str, int]) -> np.ndarray:
         """Embed one suffix as path points, each activity on its axis in `axes`.
 
         Returns:
@@ -76,7 +76,7 @@ class SignatureKernel:
             alphabet=self.alphabet,
         )
 
-    def embed_activities(self, suffix: Suffix, *, axes: Mapping[str, int]) -> np.ndarray:
+    def embed_activities(self, suffix: data.Suffix, *, axes: Mapping[str, int]) -> np.ndarray:
         """Embed the activities of one suffix as path points, each activity on its axis in `axes`.
 
         Returns:

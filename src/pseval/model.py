@@ -3,14 +3,16 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-from pseval.data import Forecast, PrefixBatch
+from pseval import data
 
 
 @runtime_checkable
 class SuffixModel(Protocol):
     """What pseval asks of a trained model."""
 
-    def sample(self, prefixes: PrefixBatch, num_samples: int, *, seed: int) -> list[Forecast]:
+    def sample(
+        self, prefixes: data.PrefixBatch, num_samples: int, *, seed: int
+    ) -> list[data.Forecast]:
         """Draw suffixes for a batch of observed prefixes.
 
         The draws must depend on nothing but `prefixes` and `seed`.
@@ -34,8 +36,8 @@ def batch_seed(seed: int, batch: int) -> int:
 
 
 def forecast(
-    model: SuffixModel, prefixes: PrefixBatch, num_samples: int, *, seed: int
-) -> list[Forecast]:
+    model: SuffixModel, prefixes: data.PrefixBatch, num_samples: int, *, seed: int
+) -> list[data.Forecast]:
     """Sample a batch's forecasts from a model.
 
     Args:
@@ -53,6 +55,6 @@ def forecast(
     forecasts = model.sample(prefixes, num_samples, seed=seed)
     if not isinstance(forecasts, Sequence) or len(forecasts) != len(prefixes):
         raise ValueError(f'Expected forecasts for {len(prefixes)} prefixes')
-    if not all(isinstance(prefix_forecast, Forecast) for prefix_forecast in forecasts):
+    if not all(isinstance(prefix_forecast, data.Forecast) for prefix_forecast in forecasts):
         raise ValueError('A model must return a Forecast for every prefix')
     return list(forecasts)

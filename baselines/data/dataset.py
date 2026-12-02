@@ -5,16 +5,17 @@ from typing import NamedTuple
 import pandas as pd
 import torch
 
-from baselines.data.codec import Codec
-from baselines.data.features import derive_features
-from pseval import Log, PrefixBatch
-from pseval.data import ACTIVITY_KEY
+import pseval
+from baselines.data import codec as codec_lib
+from baselines.data import features
+from pseval import data
 
 
 class Events(NamedTuple):
-    """The events of a batch of runs, as the model reads them, PAD (row 0, or 0.0) past each run.
+    """The events of a batch of sequences, as the model reads them, PAD (row 0, or 0.0) past
+    each sequence.
 
-    Encoded events not yet gathered into runs are one flat run `[E]` per field.
+    Encoded events not yet gathered into sequences are one flat sequence `[E]` per field.
     """
 
     activities: torch.Tensor  # int64, [B, T]
@@ -24,7 +25,7 @@ class Events(NamedTuple):
     numeric_attributes: torch.Tensor  # float32, standardized, [B, T, N]
     # float32 0/1, 0.0 where the log had no value, [B, T, N]
     numeric_attributes_present: torch.Tensor
-    length: torch.Tensor  # int64, the real, unpadded length of each run, [B]
+    length: torch.Tensor  # int64, the unpadded length of each sequence, [B]
 
     def pad_mask(self) -> torch.Tensor:
         """`[B, T]`, True where a position holds padding."""
@@ -32,11 +33,11 @@ class Events(NamedTuple):
         return positions.unsqueeze(dim=0) >= self.length.unsqueeze(dim=1)
 
     def rows(self, index: slice | torch.Tensor) -> 'Events':
-        """Select runs, every field along its first dimension."""
+        """Select sequences, every field along its first dimension."""
         return Events(*(field[index] for field in self))
 
     def repeat_rows(self, repeats: int) -> 'Events':
-        """Repeat each run `repeats` times, the copies of a run adjacent."""
+        """Repeat each sequence `repeats` times, the copies of a sequence adjacent."""
         return Events(*(field.repeat_interleave(repeats, dim=0) for field in self))
 
     def to(self, device: torch.device) -> 'Events':
@@ -44,27 +45,28 @@ class Events(NamedTuple):
         return Events(*(field.to(device) for field in self))
 
     def gather(self, *, starts: torch.Tensor, lengths: torch.Tensor, width: int) -> 'Events':
-        """Gather runs from flat events.
+        """Gather sequences of consecutive rows from flat events.
 
         Args:
-            starts: `[B]` the flat row each run starts at.
-            lengths: `[B]` the events of each run.
-            width: The padded width, at least the longest run.
+            starts: `[B]` the flat row each sequence starts at.
+            lengths: `[B]` the events of each sequence.
+            width: The padded width, at least the longest sequence.
 
         Returns:
-            The runs, `[B, width]` per field.
+            The sequences, `[B, width]` per field.
         """
-        rows, real = _runs(starts=starts, lengths=lengths, width=width)
+        rows, is_event = _padded_rows(starts=starts, lengths=lengths, width=width)
         return Events(
-            *(_take(channel, rows=rows, real=real) for channel in self[:-1]), length=lengths
+            *(_gather_padded(channel, rows=rows, is_event=is_event) for channel in self[:-1]),
+            length=lengths,
         )
 
 
-class TraceCut(NamedTuple):
-    """A batch of cases cut into a prefix and a suffix, with the decoder's time target aligned to
-    the suffix positions it is read at."""
+class PrefixSuffixBatch(NamedTuple):
+    """A batch of prefixes and the observed suffix following each, with the decoder's time target
+    aligned to the suffix positions it is read at."""
 
-    prefix: Events  # the condition: the events before the cut, no EOT
+    prefix: Events  # the condition: the events of the prefix, no EOT
     suffix: Events  # what the decoder must produce: content, EOT, then padding
     # Standardized minutes until the event at each suffix position, in the target encoding.
     inter_event_times: torch.Tensor  # float32, [B, T], 0.0 from the EOT on
@@ -76,21 +78,21 @@ class TraceCut(NamedTuple):
         )
         return positions.unsqueeze(dim=0) < (self.suffix.length - 1).unsqueeze(dim=1)
 
-    def to(self, device: torch.device) -> 'TraceCut':
+    def to(self, device: torch.device) -> 'PrefixSuffixBatch':
         """Move every tensor field to `device`."""
-        return TraceCut(
+        return PrefixSuffixBatch(
             prefix=self.prefix.to(device),
             suffix=self.suffix.to(device),
             inter_event_times=self.inter_event_times.to(device),
         )
 
 
-def encode_events(codec: Codec, events: pd.DataFrame) -> Events:
-    """Encode events, their derived features included, as one flat run `[E]` of every row."""
+def encode_events(codec: codec_lib.Codec, events: pd.DataFrame) -> Events:
+    """Encode events, their derived features included, as one flat sequence `[E]` of every row."""
     numeric_attributes, numeric_attributes_present = codec.encode_numeric_features(events)
     return Events(
         # Pandas can expose a read-only view, so the integer channels are copied.
-        activities=torch.tensor(data=codec.activity.encode(events[ACTIVITY_KEY])),
+        activities=torch.tensor(data=codec.activity.encode(events[data.ACTIVITY_KEY])),
         resources=torch.tensor(data=codec.resource.encode(events)),
         inter_event_times=torch.from_numpy(codec.input_inter_event_time.encode(events)),
         categorical_attributes=torch.from_numpy(codec.encode_categorical_features(events)),
@@ -100,27 +102,27 @@ def encode_events(codec: Codec, events: pd.DataFrame) -> Events:
     )
 
 
-def encode_prefixes(codec: Codec, prefixes: PrefixBatch) -> Events:
+def encode_prefixes(codec: codec_lib.Codec, prefixes: pseval.PrefixBatch) -> Events:
     """Encode a batch of observed prefixes, padded to the longest of them.
 
     Returns:
         The prefixes, `[N, P]` per field. Nothing past a prefix's last event is read.
     """
-    events = encode_events(codec, derive_features(prefixes.events, prefixes.offsets))
+    events = encode_events(codec, features.derive_features(prefixes.events, prefixes.offsets))
     offsets = torch.from_numpy(prefixes.offsets)
     lengths = offsets.diff()
     return events.gather(starts=offsets[:-1], lengths=lengths, width=int(lengths.max()))
 
 
-class TraceDataset:
-    """Every cut of a split as a (prefix, suffix) pair, read a batch of cuts at a time.
+class PrefixSuffixDataset:
+    """Every prefix of a split paired with its observed suffix, read a batch of pairs at a time.
 
-    A cut of `k` events yields the prefix `events[:k]` and the suffix `events[k:]` followed by
-    EOT, each padded to the longest of its batch.
+    A prefix of `length` events is `events[:length]` of its case and its suffix is
+    `events[length:]` followed by EOT, each padded to the longest of its batch.
     """
 
-    def __init__(self, log: Log, codec: Codec) -> None:
-        """Encode the split whole and enumerate its cuts.
+    def __init__(self, log: pseval.Log, codec: codec_lib.Codec) -> None:
+        """Encode the split whole and enumerate its prefixes.
 
         Args:
             log: A benchmark split.
@@ -128,13 +130,13 @@ class TraceDataset:
         """
         self.eot_index = codec.activity.eot_index
         offsets = log.case_offsets
-        events = derive_features(log.events, offsets)
+        events = features.derive_features(log.events, offsets)
         self._events = encode_events(codec, events)
         self._target = torch.from_numpy(codec.inter_event_time.encode(events))
-        case, prefix_len = log.cut_positions()
-        # [N] The first row of every cut's case, its prefix length, and its suffix length.
+        case, prefix_lengths = log.prefix_positions()
+        # [N] The first row of every prefix's case, the prefix length, and the suffix length.
         self._starts = torch.from_numpy(offsets[case])
-        self._prefix_lengths = torch.from_numpy(prefix_len)
+        self._prefix_lengths = torch.from_numpy(prefix_lengths)
         self._suffix_lengths = torch.from_numpy(offsets[case + 1]) - (
             self._starts + self._prefix_lengths
         )
@@ -142,8 +144,8 @@ class TraceDataset:
     def __len__(self) -> int:
         return len(self._starts)
 
-    def subset(self, *, size: int, generator: torch.Generator) -> 'TraceDataset':
-        """A random `size` of the cuts drawn once, or every cut if there are no more.
+    def subset(self, *, size: int, generator: torch.Generator) -> 'PrefixSuffixDataset':
+        """A random `size` of the pairs drawn once, or every pair if there are no more.
 
         Every validation of a run then reads the same pairs, so two of its points differ because
         the model moved rather than because the sample did.
@@ -159,8 +161,8 @@ class TraceDataset:
 
     def batches(
         self, *, batch_size: int, generator: torch.Generator | None = None
-    ) -> Iterator[TraceCut]:
-        """Every cut once, `batch_size` at a time, shuffled under `generator` and in order
+    ) -> Iterator[PrefixSuffixBatch]:
+        """Every pair once, `batch_size` at a time, shuffled under `generator` and in order
         without it."""
         order = (
             torch.randperm(n=len(self), generator=generator)
@@ -170,37 +172,47 @@ class TraceDataset:
         for index in order.split(batch_size):
             yield self._batch(index)
 
-    def _batch(self, index: torch.Tensor) -> TraceCut:
-        """The cuts at `index` `[B]`, prefixes and suffixes each padded to the longest of them."""
-        starts, k, n = self._starts[index], self._prefix_lengths[index], self._suffix_lengths[index]
-        prefix = self._events.gather(starts=starts, lengths=k, width=int(k.max()))
+    def _batch(self, index: torch.Tensor) -> PrefixSuffixBatch:
+        """The pairs at `index` `[B]`, prefixes and suffixes each padded to the longest of them."""
+        starts = self._starts[index]
+        prefix_lengths = self._prefix_lengths[index]
+        suffix_lengths = self._suffix_lengths[index]
+        suffix_starts = starts + prefix_lengths
+        prefix = self._events.gather(
+            starts=starts, lengths=prefix_lengths, width=int(prefix_lengths.max())
+        )
         # One position more than the longest suffix, for its EOT.
-        width = int(n.max()) + 1
-        suffix = self._events.gather(starts=starts + k, lengths=n, width=width)
-        rows, real = _runs(starts=starts + k, lengths=n, width=width)
-        return TraceCut(
+        width = int(suffix_lengths.max()) + 1
+        suffix = self._events.gather(starts=suffix_starts, lengths=suffix_lengths, width=width)
+        rows, is_event = _padded_rows(starts=suffix_starts, lengths=suffix_lengths, width=width)
+        return PrefixSuffixBatch(
             prefix=prefix,
             suffix=suffix._replace(
                 activities=suffix.activities.scatter(
-                    dim=1, index=n.unsqueeze(dim=1), value=self.eot_index
+                    dim=1, index=suffix_lengths.unsqueeze(dim=1), value=self.eot_index
                 ),
-                length=n + 1,
+                length=suffix_lengths + 1,
             ),
-            inter_event_times=_take(self._target, rows=rows, real=real),
+            inter_event_times=_gather_padded(self._target, rows=rows, is_event=is_event),
         )
 
 
-def _runs(
+def _padded_rows(
     *, starts: torch.Tensor, lengths: torch.Tensor, width: int
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    """`[B, width]` flat rows of each run's positions, and whether each is a real event."""
+    """`[B, width]` flat rows of each sequence's positions, row 0 past its end, and whether each
+    position holds an event."""
     positions = torch.arange(end=width)
-    real = positions.unsqueeze(dim=0) < lengths.unsqueeze(dim=1)  # [B, width]
-    rows = (starts.unsqueeze(dim=1) + positions).masked_fill(mask=~real, value=0)  # [B, width]
-    return rows, real
+    is_event = positions.unsqueeze(dim=0) < lengths.unsqueeze(dim=1)  # [B, width]
+    rows = (starts.unsqueeze(dim=1) + positions).masked_fill(mask=~is_event, value=0)
+    return rows, is_event
 
 
-def _take(channel: torch.Tensor, *, rows: torch.Tensor, real: torch.Tensor) -> torch.Tensor:
-    """Read a flat channel `[E, ...]` at `rows` `[B, W]`, zero where not `real`: `[B, W, ...]`."""
-    taken = channel[rows]
-    return taken.masked_fill(mask=~real.view(*real.shape, *[1] * (taken.dim() - 2)), value=0)
+def _gather_padded(
+    channel: torch.Tensor, *, rows: torch.Tensor, is_event: torch.Tensor
+) -> torch.Tensor:
+    """Read a flat channel `[E, ...]` at `rows` `[B, W]`, zero where not `is_event`:
+    `[B, W, ...]`."""
+    gathered = channel[rows]
+    padding = ~is_event.view(*is_event.shape, *[1] * (gathered.dim() - 2))
+    return gathered.masked_fill(mask=padding, value=0)

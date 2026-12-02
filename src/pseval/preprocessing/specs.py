@@ -1,10 +1,10 @@
+import dataclasses
 import json
-from dataclasses import asdict, dataclass
-from pathlib import Path
+import pathlib
 from typing import Self
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class DatasetSpec:
     """How one benchmark is built from its original log."""
 
@@ -31,12 +31,12 @@ class DatasetSpec:
     declare_hard_min_confidence: float = 1.0
     declare_max_cardinality: int = 2
 
-    def save(self, path: Path) -> None:
+    def save(self, path: pathlib.Path) -> None:
         """Write this spec as JSON, every field included."""
-        path.write_text(json.dumps(asdict(self), indent=2, sort_keys=True) + '\n')
+        path.write_text(json.dumps(dataclasses.asdict(self), indent=2, sort_keys=True) + '\n')
 
     @classmethod
-    def load(cls, path: Path) -> Self:
+    def load(cls, path: pathlib.Path) -> Self:
         """Read a spec written as JSON, its omitted fields taking their defaults.
 
         Raises:

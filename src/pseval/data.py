@@ -1,7 +1,7 @@
+import dataclasses
+import functools
 import math
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
-from functools import cached_property
 from typing import NamedTuple
 
 import numpy as np
@@ -17,25 +17,27 @@ TIMESTAMP_KEY = 'time:timestamp'
 INTER_EVENT_MINUTES_KEY = 'inter_event_minutes'
 
 
-class Cut(NamedTuple):
-    """Where a case is cut: its first `prefix_len` events are the prefix, the rest the suffix.
+class Prefix(NamedTuple):
+    """The first `length` events of a case, the rest of the case being its suffix.
 
-    Both hold at least one event, and a cut identifies its prefix within a split.
+    Both prefix and suffix hold at least one event, and a prefix is unique within a split.
     """
 
     case_id: str
-    prefix_len: int
+    length: int
 
 
 class Log:
     """One split of a benchmark, in log units, one row per event."""
 
-    def __init__(self, events: pd.DataFrame, *, prefix_starts: np.ndarray | None = None) -> None:
+    def __init__(
+        self, events: pd.DataFrame, *, shortest_prefix_lens: np.ndarray | None = None
+    ) -> None:
         """
         Args:
             events: The split's events, each case's rows consecutive and in time order.
-            prefix_starts: `[cases]` the first cut of each case, in case order. Every cut of
-                every case when None.
+            shortest_prefix_lens: `[cases]` the length of each case's shortest scored prefix, in
+                case order. 1 for every case when None, so every prefix is scored.
         """
         cases = events[CASE_KEY].astype(str).to_numpy(dtype=object)
         # A case starts at the first row and wherever the case differs from the row before
@@ -45,9 +47,9 @@ class Log:
         self._case_ids = cases[starts]
         # `[cases + 1]` row where each case starts, then the past-the-end row.
         self._offsets = np.append(starts, len(events)).astype(np.int64)
-        # `[cases]` length of each case's shortest cut.
-        self._prefix_starts = (
-            np.ones(len(starts), np.int64) if prefix_starts is None else prefix_starts
+        # `[cases]` length of each case's shortest scored prefix.
+        self._shortest_prefix_lens = (
+            np.ones(len(starts), np.int64) if shortest_prefix_lens is None else shortest_prefix_lens
         )
 
     def __len__(self) -> int:
@@ -74,89 +76,92 @@ class Log:
         """
         return self._offsets.copy()
 
-    def cut_positions(self) -> tuple[np.ndarray, np.ndarray]:
-        """Every cut of the split as arrays, in the order of `cuts`.
+    def prefix_positions(self) -> tuple[np.ndarray, np.ndarray]:
+        """Every prefix of the split as arrays, in the order of `prefixes`.
 
         Returns:
-            `(case, prefix_len)`, each `[cuts]` int64: the index of the cut's case, which spans
-            rows `case_offsets[case]:case_offsets[case + 1]`, and the events of its prefix.
+            `(case, length)`, each `[prefixes]` int64: the index of the prefix's case, which spans
+            rows `case_offsets[case]:case_offsets[case + 1]`, and the events of the prefix.
         """
-        counts = np.clip(np.diff(self._offsets) - self._prefix_starts, a_min=0, a_max=None)
+        counts = np.clip(np.diff(self._offsets) - self._shortest_prefix_lens, a_min=0, a_max=None)
         case = np.repeat(np.arange(len(counts)), counts)
-        # The position of each cut among the cuts of its case.
+        # The position of each prefix among the prefixes of its case.
         rank = np.arange(len(case)) - np.repeat(np.cumsum(counts) - counts, counts)
-        return case, self._prefix_starts[case] + rank
+        return case, self._shortest_prefix_lens[case] + rank
 
-    def cuts(self) -> list[Cut]:
-        """Every cut of the split, case by case in log order, each case's by ascending length."""
-        case, prefix_len = self.cut_positions()
+    def prefixes(self) -> list[Prefix]:
+        """Every prefix of the split, case by case in log order, each case's shortest first."""
+        case, length = self.prefix_positions()
         return [
-            Cut(case_id, int(length))
-            for case_id, length in zip(self._case_ids[case], prefix_len, strict=True)
+            Prefix(case_id, int(prefix_length))
+            for case_id, prefix_length in zip(self._case_ids[case], length, strict=True)
         ]
 
-    def prefixes(self, cuts: Sequence[Cut]) -> 'PrefixBatch':
-        """Gather the observed events of each prefix, in the order of `cuts`, cuts of this log."""
-        rows = [self._rows(cut) for cut in cuts]
-        # The leading empty array keeps the concatenation valid when `cuts` is empty.
+    def batch(self, prefixes: Sequence[Prefix]) -> 'PrefixBatch':
+        """Gather the observed events of prefixes of this log, in the order of `prefixes`."""
+        rows = [self._rows(prefix) for prefix in prefixes]
+        # The leading empty array keeps the concatenation valid when `prefixes` is empty.
         index = np.concatenate([np.zeros(0, np.int64), *(np.arange(*row) for row in rows)])
         lengths = np.fromiter((stop - start for start, stop in rows), np.int64, len(rows))
         return PrefixBatch(
-            cuts=tuple(cuts),
+            prefixes=tuple(prefixes),
             events=self._events.iloc[index].reset_index(drop=True),
             offsets=np.concatenate([np.zeros(1, np.int64), np.cumsum(lengths)]),
         )
 
-    def prefix_activities(self, cut: Cut) -> np.ndarray:
-        """The activity names `[prefix_len]` of one prefix."""
-        start, stop = self._rows(cut)
+    def prefix_activities(self, prefix: Prefix) -> np.ndarray:
+        """The activity names `[length]` of one prefix."""
+        start, stop = self._rows(prefix)
         return self._activities[start:stop].copy()
 
-    def suffix_trace(self, cut: Cut) -> tuple[np.ndarray, np.ndarray]:
-        """The activity names `[L]` and inter-event minutes `[L]` of one prefix's suffix."""
-        _, stop = self._rows(cut)
-        end = self._offsets[self._case_index[cut.case_id] + 1]
-        return self._activities[stop:end].copy(), self._minutes[stop:end].copy()
+    def suffix(self, prefix: Prefix) -> 'Suffix':
+        """The observed suffix following one prefix, to the end of its case."""
+        _, stop = self._rows(prefix)
+        end = self._offsets[self._case_index[prefix.case_id] + 1]
+        return Suffix(
+            activities=tuple(self._activities[stop:end].tolist()),
+            inter_event_time_minutes=self._minutes[stop:end].copy(),
+        )
 
-    def _rows(self, cut: Cut) -> tuple[int, int]:
+    def _rows(self, prefix: Prefix) -> tuple[int, int]:
         """The `[start, stop)` rows of one prefix."""
-        start = int(self._offsets[self._case_index[cut.case_id]])
-        return start, start + int(cut.prefix_len)
+        start = int(self._offsets[self._case_index[prefix.case_id]])
+        return start, start + int(prefix.length)
 
-    @cached_property
+    @functools.cached_property
     def _case_index(self) -> dict[str, int]:
         return {case_id: index for index, case_id in enumerate(self._case_ids)}
 
-    @cached_property
+    @functools.cached_property
     def _activities(self) -> np.ndarray:
         return self._events[ACTIVITY_KEY].astype(str).to_numpy(dtype=object)
 
-    @cached_property
+    @functools.cached_property
     def _minutes(self) -> np.ndarray:
         return self._events[INTER_EVENT_MINUTES_KEY].to_numpy(np.float64)
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class PrefixBatch:
     """Observed prefixes handed to a model, in log units.
 
-    Prefix `i` is `cuts[i]` and its events are rows `offsets[i]:offsets[i + 1]` of `events`, with
-    the columns of the split it is cut from. Nothing past a prefix's last event is included.
+    Prefix `i` is `prefixes[i]` and its events are rows `offsets[i]:offsets[i + 1]` of `events`,
+    with the columns of the split it is taken from. Nothing past a prefix's last event is included.
     """
 
-    cuts: tuple[Cut, ...]
+    prefixes: tuple[Prefix, ...]
     events: pd.DataFrame
     offsets: np.ndarray  # [N + 1]
 
     def __len__(self) -> int:
-        return len(self.cuts)
+        return len(self.prefixes)
 
     def __getitem__(self, index: int) -> pd.DataFrame:
         """The events of prefix `index`."""
         return self.events.iloc[self.offsets[index] : self.offsets[index + 1]]
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Suffix:
     """A run of events after a prefix, in log units."""
 
@@ -175,7 +180,7 @@ class Suffix:
         return math.fsum(self.inter_event_time_minutes)
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Draw(Suffix):
     """A suffix a model drew for a prefix.
 
@@ -197,7 +202,7 @@ class Draw(Suffix):
         object.__setattr__(self, 'truncated', bool(self.truncated))
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Forecast:
     """A model's draws for one prefix."""
 
@@ -215,17 +220,17 @@ class Forecast:
     def __iter__(self) -> Iterator[Draw]:
         return iter(self.draws)
 
-    @cached_property
+    @functools.cached_property
     def activities(self) -> tuple[tuple[str, ...], ...]:
         """[K] The activity names of each draw."""
         return tuple(draw.activities for draw in self.draws)
 
-    @cached_property
+    @functools.cached_property
     def lengths(self) -> np.ndarray:
         """[K] How many events each draw holds."""
         return np.fromiter(map(len, self.draws), np.int64, len(self))
 
-    @cached_property
+    @functools.cached_property
     def truncated(self) -> np.ndarray:
         """[K] Whether each draw was closed at the length cap without ending."""
         return np.fromiter((draw.truncated for draw in self.draws), bool, len(self))

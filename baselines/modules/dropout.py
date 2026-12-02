@@ -1,5 +1,5 @@
-from dataclasses import dataclass
-from functools import partial
+import dataclasses
+import functools
 from typing import Protocol
 
 import torch
@@ -54,7 +54,7 @@ class DropoutSite(Protocol):
     def __call__(self, *, shape: tuple[int, ...]) -> nn.Module: ...
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class DropoutScheme:
     """How a model drops features: the module at every site and the attention-weight rate."""
 
@@ -65,7 +65,7 @@ class DropoutScheme:
 def variational_dropout(p: float) -> DropoutScheme:
     """One `SequenceDropout` mask per sequence and site, and no attention-weight dropout, which
     has no analog shared across positions."""
-    return DropoutScheme(site=partial(SequenceDropout, p=p), attention=0.0)
+    return DropoutScheme(site=functools.partial(SequenceDropout, p=p), attention=0.0)
 
 
 def standard_dropout(p: float) -> DropoutScheme:

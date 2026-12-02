@@ -1,20 +1,16 @@
-from dataclasses import dataclass
+import dataclasses
 
+import omegaconf
 import torch
 import torch.nn.functional as F
-from omegaconf import DictConfig
 from torch import nn
 
-from baselines.data.dataset import Events
-from baselines.modules.dropout import DropoutScheme, DropoutSite
-from baselines.modules.embeddings import (
-    EmbeddingInput,
-    EventContentEmbedding,
-    position_table,
-)
+from baselines.data import dataset
+from baselines.modules import dropout as dropout_lib
+from baselines.modules import embeddings
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class ProjectedKeysValues:
     """One attention input, already projected and split across heads.
 
@@ -109,7 +105,9 @@ class MultiHeadAttention(nn.Module):
 class FeedForward(nn.Module):
     """Position-wise two-layer perceptron with dropout on its hidden features."""
 
-    def __init__(self, *, d_model: int, feedforward_dim: int, dropout: DropoutSite) -> None:
+    def __init__(
+        self, *, d_model: int, feedforward_dim: int, dropout: dropout_lib.DropoutSite
+    ) -> None:
         super().__init__()
         self.layers = nn.Sequential(
             nn.Linear(in_features=d_model, out_features=feedforward_dim),
@@ -125,7 +123,9 @@ class FeedForward(nn.Module):
 class EncoderLayer(nn.Module):
     """Pre-norm bidirectional self-attention over prefix events."""
 
-    def __init__(self, config: DictConfig, *, d_model: int, dropout: DropoutScheme) -> None:
+    def __init__(
+        self, config: omegaconf.DictConfig, *, d_model: int, dropout: dropout_lib.DropoutScheme
+    ) -> None:
         super().__init__()
         self.attention = MultiHeadAttention(
             d_model=d_model, num_heads=config.num_heads, dropout=dropout.attention
@@ -148,7 +148,7 @@ class EncoderLayer(nn.Module):
         return hidden + self.feedforward_dropout(self.feedforward(self.feedforward_norm(hidden)))
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class LayerCache:
     """One decoder layer's generation cache: the projected prefix, and the suffix keys and values
     preallocated to the most steps and written one position at a time, in place, so a step's cost
@@ -167,7 +167,9 @@ class LayerCache:
 class DecoderLayer(nn.Module):
     """Pre-norm causal self-attention over the suffix and cross-attention over the prefix."""
 
-    def __init__(self, config: DictConfig, *, d_model: int, dropout: DropoutScheme) -> None:
+    def __init__(
+        self, config: omegaconf.DictConfig, *, d_model: int, dropout: dropout_lib.DropoutScheme
+    ) -> None:
         super().__init__()
         self.self_attention = MultiHeadAttention(
             d_model=d_model, num_heads=config.num_heads, dropout=dropout.attention
@@ -238,7 +240,7 @@ class DecoderLayer(nn.Module):
         return hidden + self.feedforward_dropout(self.feedforward(self.feedforward_norm(hidden)))
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class EncodedPrefix:
     """Encoded prefix events and their padding."""
 
@@ -251,7 +253,7 @@ class EncodedPrefix:
         return self.pad_mask.logical_not().sum(dim=1)
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class TransformerState:
     """What a generation carries between steps."""
 
@@ -276,11 +278,11 @@ class TransformerBackbone(nn.Module):
 
     def __init__(
         self,
-        config: DictConfig,
-        content: EventContentEmbedding,
+        config: omegaconf.DictConfig,
+        content: embeddings.EventContentEmbedding,
         *,
         d_model: int,
-        dropout: DropoutScheme,
+        dropout: dropout_lib.DropoutScheme,
     ) -> None:
         """
         Args:
@@ -293,14 +295,20 @@ class TransformerBackbone(nn.Module):
         super().__init__()
         self.register_buffer(
             name='positional_encoding',
-            tensor=position_table(max_trace_length=content.max_trace_length, d_model=d_model),
+            tensor=embeddings.position_table(
+                max_trace_length=content.max_trace_length, d_model=d_model
+            ),
         )
-        self.encoder_input = EmbeddingInput(content, d_model=d_model, dropout=dropout.site)
+        self.encoder_input = embeddings.EmbeddingInput(
+            content, d_model=d_model, dropout=dropout.site
+        )
         self.encoder_layers = nn.ModuleList(
             EncoderLayer(config, d_model=d_model, dropout=dropout) for _ in range(config.num_layers)
         )
         self.encoder_norm = nn.LayerNorm(normalized_shape=d_model)
-        self.decoder_input = EmbeddingInput(content, d_model=d_model, dropout=dropout.site)
+        self.decoder_input = embeddings.EmbeddingInput(
+            content, d_model=d_model, dropout=dropout.site
+        )
         self.decoder_layers = nn.ModuleList(
             DecoderLayer(config, d_model=d_model, dropout=dropout) for _ in range(config.num_layers)
         )
@@ -308,7 +316,7 @@ class TransformerBackbone(nn.Module):
         # with a norm of its own.
         self.decoder_norm = nn.LayerNorm(normalized_shape=d_model)
 
-    def encode(self, prefix: Events) -> EncodedPrefix:
+    def encode(self, prefix: dataset.Events) -> EncodedPrefix:
         """Encode prefix events `[B, P]` with bidirectional attention over unpadded events."""
         pad_mask = prefix.pad_mask()
         hidden = self.encoder_input(
@@ -318,7 +326,7 @@ class TransformerBackbone(nn.Module):
             hidden = layer(hidden, pad_mask=pad_mask)
         return EncodedPrefix(hidden=self.encoder_norm(hidden), pad_mask=pad_mask)
 
-    def decode(self, inputs: Events, prefix: EncodedPrefix) -> torch.Tensor:
+    def decode(self, inputs: dataset.Events, prefix: EncodedPrefix) -> torch.Tensor:
         """Read every teacher-forced decoder input `[B, T]` at once under a causal mask.
 
         No suffix padding mask: under the causal mask a padded position is visible only to later
@@ -335,7 +343,7 @@ class TransformerBackbone(nn.Module):
             hidden = layer(hidden, prefix=prefix)
         return self.decoder_norm(hidden)
 
-    def start(self, prefix: Events, *, max_steps: int) -> TransformerState:
+    def start(self, prefix: dataset.Events, *, max_steps: int) -> TransformerState:
         """Encode prefix events `[B, P]` for a generation of at most `max_steps` steps."""
         encoded = self.encode(prefix)
         return TransformerState(
@@ -347,7 +355,7 @@ class TransformerBackbone(nn.Module):
         )
 
     def step(
-        self, inputs: Events, state: TransformerState, *, position: int
+        self, inputs: dataset.Events, state: TransformerState, *, position: int
     ) -> tuple[torch.Tensor, TransformerState]:
         """Read the decoder input `[B, 1]` of suffix slot `position`, caching it in `state`.
 

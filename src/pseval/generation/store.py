@@ -1,8 +1,8 @@
+import dataclasses
+import itertools
+import pathlib
+import types
 from collections.abc import Sequence
-from dataclasses import dataclass
-from itertools import pairwise
-from pathlib import Path
-from types import TracebackType
 from typing import Self
 
 import numpy as np
@@ -10,8 +10,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from pseval.data import Cut, Draw, Forecast
-from pseval.record import Record
+from pseval import data
+from pseval import record as record_lib
 
 # The generations file: one row per test prefix, the draws nested inside it.
 # Prefixes and observed suffixes are not stored, but rather read from the benchmark.
@@ -49,11 +49,11 @@ SCHEMA = pa.schema(
 )
 
 
-def _row(cut: Cut, forecast: Forecast) -> dict:
+def _row(prefix: data.Prefix, forecast: data.Forecast) -> dict:
     """Convert one prefix's forecast to a generations file row."""
     return {
-        'case_id': cut.case_id,
-        'prefix_len': cut.prefix_len,
+        'case_id': prefix.case_id,
+        'prefix_len': prefix.length,
         'forecast': [
             {
                 'activities': list(draw.activities),
@@ -65,7 +65,7 @@ def _row(cut: Cut, forecast: Forecast) -> dict:
     }
 
 
-def _forecasts_from_table(table: pa.Table) -> list[tuple[Cut, Forecast]]:
+def _forecasts_from_table(table: pa.Table) -> list[tuple[data.Prefix, data.Forecast]]:
     """Decode a block column by column, each draw's times being a view of the block's.
 
     Raises:
@@ -80,27 +80,27 @@ def _forecasts_from_table(table: pa.Table) -> list[tuple[Cut, Forecast]]:
     times = lists.values.to_numpy().astype(np.float64)
     truncated = pc.struct_field(structs.values, 'truncated').to_pylist()
     draws = [
-        Draw(activities=events[a:b], inter_event_time_minutes=times[c:d], truncated=flag)
+        data.Draw(activities=events[a:b], inter_event_time_minutes=times[c:d], truncated=flag)
         for (a, b), (c, d), flag in zip(
-            pairwise(names.offsets.to_numpy()),
-            pairwise(lists.offsets.to_numpy()),
+            itertools.pairwise(names.offsets.to_numpy()),
+            itertools.pairwise(lists.offsets.to_numpy()),
             truncated,
             strict=True,
         )
     ]
     return [
-        (cut, Forecast(draws=tuple(draws[first:last])))
-        for cut, (first, last) in zip(
-            _cuts_from_table(table), pairwise(structs.offsets.to_numpy()), strict=True
+        (prefix, data.Forecast(draws=tuple(draws[first:last])))
+        for prefix, (first, last) in zip(
+            _prefixes_from_table(table), itertools.pairwise(structs.offsets.to_numpy()), strict=True
         )
     ]
 
 
-def _cuts_from_table(table: pa.Table) -> list[Cut]:
-    """The cut of every row, from the two key columns."""
+def _prefixes_from_table(table: pa.Table) -> list[data.Prefix]:
+    """The prefix of every row, from the two key columns."""
     return list(
         map(
-            Cut,
+            data.Prefix,
             table.column('case_id').to_pylist(),
             table.column('prefix_len').to_pylist(),
         )
@@ -110,19 +110,21 @@ def _cuts_from_table(table: pa.Table) -> list[Cut]:
 class GenerationsWriter:
     """A generations file, open for writing, one row group per batch.
 
-    Used as a context manager: the footer is written when it closes, and a failure inside the
-    block removes the file, so an interrupted generation leaves nothing readable.
+    Used as a context manager. Row groups go to a `.partial` file beside the destination, which
+    replaces the destination only when the block ends without an exception. A failure removes the
+    partial file and leaves any earlier generations file untouched.
     """
 
-    def __init__(self, path: Path, record: Record) -> None:
+    def __init__(self, path: pathlib.Path, record: record_lib.Record) -> None:
         """
         Args:
-            path: Destination file, replaced if it exists.
+            path: Destination file, replaced if it exists once writing succeeds.
             record: The model and the benchmark that produced the generations.
         """
         self._path = path
+        self._partial = path.with_name(f'{path.name}.partial')
         self._writer = pq.ParquetWriter(
-            where=path,
+            where=self._partial,
             schema=record.attach_to(SCHEMA),
             compression='zstd',
             compression_level=9,
@@ -139,28 +141,30 @@ class GenerationsWriter:
         self,
         exception_type: type[BaseException] | None,
         exception: BaseException | None,
-        traceback: TracebackType | None,
+        traceback: types.TracebackType | None,
     ) -> None:
         try:
             self._writer.close()
         except BaseException:
-            self._path.unlink(missing_ok=True)
+            self._partial.unlink(missing_ok=True)
             raise
-        if exception_type is not None:
-            self._path.unlink(missing_ok=True)
+        if exception_type is None:
+            self._partial.replace(self._path)
+        else:
+            self._partial.unlink(missing_ok=True)
 
-    def write(self, forecasts: Sequence[tuple[Cut, Forecast]]) -> None:
+    def write(self, forecasts: Sequence[tuple[data.Prefix, data.Forecast]]) -> None:
         """Write one batch of prefixes and their forecasts as one row group."""
-        rows = [_row(cut, forecast) for cut, forecast in forecasts]
+        rows = [_row(prefix, forecast) for prefix, forecast in forecasts]
         self._writer.write_table(table=pa.Table.from_pylist(mapping=rows, schema=SCHEMA))
 
 
-@dataclass(frozen=True, eq=False)
+@dataclasses.dataclass(frozen=True, eq=False)
 class Generations:
-    """The contents of a generations file: each prefix's cut and forecast, and its record."""
+    """The contents of a generations file: each prefix and its forecast, and its record."""
 
-    forecasts: list[tuple[Cut, Forecast]]
-    record: Record
+    forecasts: list[tuple[data.Prefix, data.Forecast]]
+    record: record_lib.Record
 
 
 class GenerationsReader:
@@ -170,7 +174,7 @@ class GenerationsReader:
     opens its own and decodes the row groups it scores.
     """
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: pathlib.Path) -> None:
         """
         Raises:
             ValueError: If the schema differs or the record is missing.
@@ -179,7 +183,7 @@ class GenerationsReader:
         try:
             if not self._parquet.schema_arrow.remove_metadata().equals(SCHEMA):
                 raise ValueError(f'{path} does not have the generations schema of pseval')
-            self._record = Record.from_schema(self._parquet.schema_arrow)
+            self._record = record_lib.Record.from_schema(self._parquet.schema_arrow)
         except Exception:
             self._parquet.close()
             raise
@@ -191,12 +195,12 @@ class GenerationsReader:
         self,
         exception_type: type[BaseException] | None,
         exception: BaseException | None,
-        traceback: TracebackType | None,
+        traceback: types.TracebackType | None,
     ) -> None:
         self._parquet.close()
 
     @property
-    def record(self) -> Record:
+    def record(self) -> record_lib.Record:
         return self._record
 
     @property
@@ -205,13 +209,13 @@ class GenerationsReader:
         return self._parquet.num_row_groups
 
     @property
-    def prefixes(self) -> int:
+    def num_prefixes(self) -> int:
         """How many prefixes the file answers, one per row."""
         return self._parquet.metadata.num_rows
 
-    def cuts(self) -> list[Cut]:
-        """The cut of every row, in file order, read from the two key columns only."""
-        return _cuts_from_table(self._parquet.read(columns=['case_id', 'prefix_len']))
+    def prefixes(self) -> list[data.Prefix]:
+        """The prefix of every row, in file order, read from the two key columns only."""
+        return _prefixes_from_table(self._parquet.read(columns=['case_id', 'prefix_len']))
 
     def num_samples(self) -> int:
         """The draw count every prefix shares, read from the truncation flags only.
@@ -225,8 +229,8 @@ class GenerationsReader:
             raise ValueError(f'The prefixes hold different draw counts: {sorted(counts)}')
         return counts[0]
 
-    def block(self, block: int) -> list[tuple[Cut, Forecast]]:
-        """Decode one row group: each prefix's cut and forecast, in file order."""
+    def block(self, block: int) -> list[tuple[data.Prefix, data.Forecast]]:
+        """Decode one row group: each prefix and its forecast, in file order."""
         return _forecasts_from_table(self._parquet.read_row_group(block))
 
     def read(self) -> Generations:

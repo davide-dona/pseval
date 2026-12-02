@@ -1,21 +1,23 @@
-from dataclasses import Field, dataclass, field, fields
+import dataclasses
 from typing import Self
 
-from pseval.metrics.definitions.activity import activity
-from pseval.metrics.definitions.conformance import conformance
-from pseval.metrics.definitions.joint import joint
-from pseval.metrics.definitions.remaining_time import remaining_time
-from pseval.metrics.definitions.suffix_length import suffix_length
-from pseval.metrics.definitions.support import support
-from pseval.metrics.inputs import MetricInputs
+from pseval.metrics import inputs as inputs_lib
+from pseval.metrics.definitions import (
+    activity,
+    conformance,
+    joint,
+    remaining_time,
+    suffix_length,
+    support,
+)
 
 
-def _family(name: str) -> Field:
+def _family(name: str) -> dataclasses.Field:
     """Declare a `PrefixScores` field as a metric of the family `name`."""
-    return field(metadata={'family': name})
+    return dataclasses.field(metadata={'family': name})
 
 
-@dataclass(frozen=True, slots=True)
+@dataclasses.dataclass(frozen=True, slots=True)
 class PrefixScores:
     """Every metric of one prefix. Field order is the scores column order, and each field names
     its family, the definition module that computes it.
@@ -45,26 +47,30 @@ class PrefixScores:
     declare_support_brier: float = _family('support')
 
     @classmethod
-    def of(cls, inputs: MetricInputs) -> Self:
+    def of(cls, inputs: inputs_lib.MetricInputs) -> Self:
         """Score one prefix."""
         return cls(
-            **joint(inputs),
-            **activity(inputs),
-            **suffix_length(inputs),
-            **remaining_time(inputs),
-            **conformance(inputs),
-            **support(inputs),
+            **joint.joint(inputs),
+            **activity.activity(inputs),
+            **suffix_length.suffix_length(inputs),
+            **remaining_time.remaining_time(inputs),
+            **conformance.conformance(inputs),
+            **support.support(inputs),
         )
 
 
-METRIC_KEYS = tuple(metric.name for metric in fields(PrefixScores))
+METRIC_KEYS = tuple(metric.name for metric in dataclasses.fields(PrefixScores))
 
 # Every metric key under its family, both in `METRIC_KEYS` order.
 METRIC_FAMILIES = {
     family: tuple(
-        metric.name for metric in fields(PrefixScores) if metric.metadata['family'] == family
+        metric.name
+        for metric in dataclasses.fields(PrefixScores)
+        if metric.metadata['family'] == family
     )
-    for family in dict.fromkeys(metric.metadata['family'] for metric in fields(PrefixScores))
+    for family in dict.fromkeys(
+        metric.metadata['family'] for metric in dataclasses.fields(PrefixScores)
+    )
 }
 
 # The proper scoring rules, lower is better. Models are ranked on them.

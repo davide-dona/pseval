@@ -3,26 +3,13 @@ import math
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
-from matplotlib.ticker import MaxNLocator
+from matplotlib import axes as mpl_axes
+from matplotlib import figure as mpl_figure
+from matplotlib import ticker
 
 import pseval
-from baselines.report import Summaries
-from baselines.report.style import (
-    COLUMN_WIDTH,
-    DATASETS,
-    FIGURE_OVERHEAD,
-    LOG_STYLE,
-    MAX_MARKERS,
-    MIN_BUCKET_PREFIXES,
-    MODELS,
-    PAGE_WIDTH,
-    REFERENCE_LINE,
-    ROW_HEIGHT,
-    Y_HEADROOM,
-    ModelStyle,
-)
+from baselines import report
+from baselines.report import style as style_lib
 
 PIT_BINS = 10
 # Legend entries per row in a column-wide figure.
@@ -38,18 +25,20 @@ def _grid(datasets: list[str], columns: int, *, width: float, **shared: object) 
     figure, grid = plt.subplots(
         nrows=len(datasets),
         ncols=columns,
-        figsize=(width, len(datasets) * ROW_HEIGHT + FIGURE_OVERHEAD),
+        figsize=(width, len(datasets) * style_lib.ROW_HEIGHT + style_lib.FIGURE_OVERHEAD),
         squeeze=False,
         constrained_layout=True,
         **shared,
     )
     for dataset, axes in zip(datasets, grid[:, 0], strict=True):
-        axes.set_ylabel(DATASETS[dataset], rotation=0, ha='right', va='center', labelpad=12)
+        axes.set_ylabel(
+            style_lib.DATASETS[dataset], rotation=0, ha='right', va='center', labelpad=12
+        )
     figure.align_ylabels(grid[:, 0])
     return grid
 
 
-def _draw_lines(axes: Axes, lines: list[tuple[pd.Series, ModelStyle]]) -> None:
+def _draw_lines(axes: mpl_axes.Axes, lines: list[tuple[pd.Series, style_lib.ModelStyle]]) -> None:
     """Draw values by length, from 1 to the longest length drawn.
 
     Args:
@@ -65,19 +54,19 @@ def _draw_lines(axes: Axes, lines: list[tuple[pd.Series, ModelStyle]]) -> None:
             color=style.color,
             marker=style.marker,
             linestyle=style.linestyle,
-            markevery=max(1, math.ceil(len(values) / MAX_MARKERS)),
+            markevery=max(1, math.ceil(len(values) / style_lib.MAX_MARKERS)),
         )
         longest = max(longest, int(values.index.max()))
     axes.set_xlim(1, longest)
-    axes.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
+    axes.xaxis.set_major_locator(ticker.MaxNLocator(nbins=5, integer=True))
 
 
 def _readable(buckets: pd.DataFrame) -> pd.DataFrame:
     """Leave out the length buckets with too few prefixes for a readable mean."""
-    return buckets[buckets['prefixes'] >= MIN_BUCKET_PREFIXES]
+    return buckets[buckets['prefixes'] >= style_lib.MIN_BUCKET_PREFIXES]
 
 
-def _legend(figure: Figure) -> None:
+def _legend(figure: mpl_figure.Figure) -> None:
     """Show each label once above the panels."""
     entries = {}
     for axes in figure.axes:
@@ -91,7 +80,7 @@ def _legend(figure: Figure) -> None:
     )
 
 
-def skill_by_length(skills: Summaries) -> Figure:
+def skill_by_length(skills: report.Summaries) -> mpl_figure.Figure:
     """Draw each model's signature kernel score skill by prefix and by true suffix length.
 
     Args:
@@ -100,15 +89,15 @@ def skill_by_length(skills: Summaries) -> Figure:
     Returns:
         A column-wide figure, one row per dataset.
     """
-    grid = _grid(list(skills), 2, width=COLUMN_WIDTH, sharey='col')
+    grid = _grid(list(skills), 2, width=style_lib.COLUMN_WIDTH, sharey='col')
     for models, row in zip(skills.values(), grid, strict=True):
         for axes, length in zip(row, ('by_prefix_length', 'by_suffix_length'), strict=True):
             lines = []
             for label, summary in models.items():
                 buckets = _readable(getattr(summary, length))
-                lines.append((buckets['signature_kernel_score'], MODELS[label]))
+                lines.append((buckets['signature_kernel_score'], style_lib.MODELS[label]))
             _draw_lines(axes, lines)
-            axes.axhline(0.0, **REFERENCE_LINE)
+            axes.axhline(0.0, **style_lib.REFERENCE_LINE)
     for column, length in enumerate(('Prefix length', 'Suffix length')):
         grid[0, column].set_title('Signature kernel score\nskill\N{NO-BREAK SPACE}↑')
         grid[-1, column].set_xlabel(length)
@@ -117,7 +106,7 @@ def skill_by_length(skills: Summaries) -> Figure:
     return figure
 
 
-def conformance_by_suffix_length(means: Summaries) -> Figure:
+def conformance_by_suffix_length(means: report.Summaries) -> mpl_figure.Figure:
     """Draw the rate of fully conforming draws by true suffix length, with the observed log's.
 
     Args:
@@ -126,16 +115,16 @@ def conformance_by_suffix_length(means: Summaries) -> Figure:
     Returns:
         A column-wide figure, one row per dataset.
     """
-    grid = _grid(list(means), 1, width=COLUMN_WIDTH)
+    grid = _grid(list(means), 1, width=style_lib.COLUMN_WIDTH)
     for models, axes in zip(means.values(), grid[:, 0], strict=True):
         buckets = {label: _readable(summary.by_suffix_length) for label, summary in models.items()}
         lines = [
-            (frame['full_conformance_sample_rate'], MODELS[label])
+            (frame['full_conformance_sample_rate'], style_lib.MODELS[label])
             for label, frame in buckets.items()
         ]
         observed = next(iter(buckets.values()))['full_conformance_observed']
-        _draw_lines(axes, [*lines, (observed, LOG_STYLE)])
-        axes.set_ylim(0.0, 1.0 + Y_HEADROOM)
+        _draw_lines(axes, [*lines, (observed, style_lib.LOG_STYLE)])
+        axes.set_ylim(0.0, 1.0 + style_lib.Y_HEADROOM)
         axes.set_yticks([0.0, 0.5, 1.0])
     grid[0, 0].set_title('Full conformance rate\N{NO-BREAK SPACE}↑')
     figure = grid[0, 0].figure
@@ -144,7 +133,7 @@ def conformance_by_suffix_length(means: Summaries) -> Figure:
     return figure
 
 
-def pit_histograms(scores: dict[str, dict[str, pseval.Scores]], key: str) -> Figure:
+def pit_histograms(scores: dict[str, dict[str, pseval.Scores]], key: str) -> mpl_figure.Figure:
     """Draw one quantity's randomized PIT histogram per dataset and model.
 
     Args:
@@ -155,20 +144,20 @@ def pit_histograms(scores: dict[str, dict[str, pseval.Scores]], key: str) -> Fig
         A page-wide figure, one row per dataset and one column per model, where a calibrated
         model follows the uniform density.
     """
-    models = [label for label in MODELS if any(label in runs for runs in scores.values())]
-    grid = _grid(list(scores), len(models), width=PAGE_WIDTH, sharex=True, sharey=True)
+    models = [label for label in style_lib.MODELS if any(label in runs for runs in scores.values())]
+    grid = _grid(list(scores), len(models), width=style_lib.PAGE_WIDTH, sharex=True, sharey=True)
     edges = np.linspace(0.0, 1.0, PIT_BINS + 1)
     for runs, row in zip(scores.values(), grid, strict=True):
         for label, axes in zip(models, row, strict=True):
-            axes.axhline(1.0, **REFERENCE_LINE)
+            axes.axhline(1.0, **style_lib.REFERENCE_LINE)
             if label not in runs:
                 axes.text(0.5, 0.5, 'no scores', ha='center', va='center', transform=axes.transAxes)
                 continue
             counts, _ = np.histogram(runs[label].frame[key], bins=edges)
             density = counts * PIT_BINS / counts.sum()
-            axes.stairs(density, edges, fill=True, color=MODELS[label].color, alpha=0.8)
+            axes.stairs(density, edges, fill=True, color=style_lib.MODELS[label].color, alpha=0.8)
     for label, axes in zip(models, grid[0], strict=True):
-        axes.set_title(MODELS[label].label)
+        axes.set_title(style_lib.MODELS[label].label)
     grid[0, 0].set_xlim(0.0, 1.0)
     grid[0, 0].set_xticks([0.0, 0.5, 1.0])
     grid[0, 0].set_ylim(bottom=0.0)

@@ -1,16 +1,16 @@
+import contextlib
 from collections.abc import Iterator
-from contextlib import contextmanager
 
 import numpy as np
 import torch
 
-from baselines.data.codec import Codec
-from baselines.data.dataset import encode_prefixes
-from baselines.models.autoregressive import AutoregressiveSuffixModel, GeneratedSuffix
-from pseval import Draw, Forecast, PrefixBatch, SuffixModel
+import pseval
+from baselines.data import codec as codec_lib
+from baselines.data import dataset
+from baselines.models import autoregressive
 
 
-@contextmanager
+@contextlib.contextmanager
 def seeded(*, seed: int, device: torch.device) -> Iterator[None]:
     """Draw from the CPU and `device` generators seeded with `seed`, restoring their state after.
 
@@ -23,13 +23,13 @@ def seeded(*, seed: int, device: torch.device) -> Iterator[None]:
         yield
 
 
-class TorchSuffixModel(SuffixModel):
+class TorchSuffixModel(pseval.SuffixModel):
     """A torch baseline as pseval samples it: prefixes in log units in, named draws out."""
 
     def __init__(
         self,
-        model: AutoregressiveSuffixModel,
-        codec: Codec,
+        model: autoregressive.AutoregressiveSuffixModel,
+        codec: codec_lib.Codec,
         *,
         device: torch.device,
         max_rows: int,
@@ -46,11 +46,13 @@ class TorchSuffixModel(SuffixModel):
         self.device = device
         self.max_rows = max_rows
 
-    def sample(self, prefixes: PrefixBatch, num_samples: int, *, seed: int) -> list[Forecast]:
+    def sample(
+        self, prefixes: pseval.PrefixBatch, num_samples: int, *, seed: int
+    ) -> list[pseval.Forecast]:
         """Encode the prefixes, generate in chunks of at most `max_rows` rows, and decode."""
-        events = encode_prefixes(self.codec, prefixes).to(self.device)
+        events = dataset.encode_prefixes(self.codec, prefixes).to(self.device)
         chunk = max(1, self.max_rows // num_samples)
-        forecasts: list[Forecast] = []
+        forecasts: list[pseval.Forecast] = []
         with seeded(seed=seed, device=self.device):
             self.model.eval()
             for start in range(0, len(prefixes), chunk):
@@ -62,7 +64,7 @@ class TorchSuffixModel(SuffixModel):
                 forecasts.extend(self._decode(generated))
         return forecasts
 
-    def _decode(self, generated: GeneratedSuffix) -> list[Forecast]:
+    def _decode(self, generated: autoregressive.GeneratedSuffix) -> list[pseval.Forecast]:
         """Read generated suffixes back as names and nonnegative inter-event minutes."""
         lengths = generated.lengths.cpu().numpy()  # [B, S]
         activities = generated.activities.cpu().numpy()  # [B, S, T]
@@ -75,9 +77,9 @@ class TorchSuffixModel(SuffixModel):
         )  # [B, S, T]
         truncated = lengths == self.codec.max_trace_length  # [B, S]
         return [
-            Forecast(
+            pseval.Forecast(
                 draws=tuple(
-                    Draw(
+                    pseval.Draw(
                         activities=names[row, sample, :length],
                         inter_event_time_minutes=minutes[row, sample, :length],
                         truncated=truncated[row, sample],

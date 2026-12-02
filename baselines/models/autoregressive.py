@@ -1,29 +1,25 @@
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
+import abc
+import dataclasses
 from typing import Any, Protocol
 
+import omegaconf
 import torch
 import torch.nn.functional as F
-from hydra.utils import get_class
-from omegaconf import DictConfig
+from hydra import utils as hydra_utils
 from torch import nn
 
-from baselines.data.codec import Codec
-from baselines.data.dataset import Events, TraceCut
-from baselines.modules.dropout import (
-    DropoutScheme,
-    resample_masks,
-    select_masks,
-)
-from baselines.modules.embeddings import EventContentEmbedding
-from baselines.training.loss import Loss, reconstruction_loss
+from baselines.data import codec as codec_lib
+from baselines.data import dataset
+from baselines.modules import dropout as dropout_lib
+from baselines.modules import embeddings
+from baselines.training import loss as loss_lib
 
 # Generation checks how many rows are still writing once every this many steps, since the check
 # waits for the device.
 CHECK_EVERY = 8
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class DecoderOutput:
     """The predicted distributions at every suffix position."""
 
@@ -32,7 +28,7 @@ class DecoderOutput:
     inter_event_time_log_variances: torch.Tensor  # [B, T]
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class GeneratedSuffix:
     """Generated events, grouped by prefix and sample."""
 
@@ -44,28 +40,32 @@ class GeneratedSuffix:
 class Backbone(Protocol):
     """An encoder-decoder over embedded events, as an autoregressive model drives it."""
 
-    def encode(self, prefix: Events) -> Any: ...
+    def encode(self, prefix: dataset.Events) -> Any: ...
 
-    def decode(self, inputs: Events, prefix: Any) -> torch.Tensor: ...
+    def decode(self, inputs: dataset.Events, prefix: Any) -> torch.Tensor: ...
 
-    def start(self, prefix: Events, *, max_steps: int) -> Any: ...
+    def start(self, prefix: dataset.Events, *, max_steps: int) -> Any: ...
 
-    def step(self, inputs: Events, state: Any, *, position: int) -> tuple[torch.Tensor, Any]: ...
+    def step(
+        self, inputs: dataset.Events, state: Any, *, position: int
+    ) -> tuple[torch.Tensor, Any]: ...
 
     def select(self, state: Any, index: torch.Tensor) -> Any: ...
 
 
-def build_model(config: DictConfig, codec: Codec) -> 'AutoregressiveSuffixModel':
+def build_model(
+    config: omegaconf.DictConfig, codec: codec_lib.Codec
+) -> 'AutoregressiveSuffixModel':
     """Build the model class `config._target_` names.
 
     Args:
         config: The `model` section.
         codec: The codec fitted on the train split.
     """
-    return get_class(config._target_)(config, codec)
+    return hydra_utils.get_class(config._target_)(config, codec)
 
 
-class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
+class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, abc.ABC):
     """A transformer or LSTM encoder-decoder that writes a suffix one event at a time.
 
     An MLP trunk shared by every head reads the activity logits and the Gaussian inter-event time
@@ -73,7 +73,13 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
     and the networks a generation draws from.
     """
 
-    def __init__(self, config: DictConfig, codec: Codec, *, dropout: DropoutScheme) -> None:
+    def __init__(
+        self,
+        config: omegaconf.DictConfig,
+        codec: codec_lib.Codec,
+        *,
+        dropout: dropout_lib.DropoutScheme,
+    ) -> None:
         """
         Args:
             config: The `model` section.
@@ -82,8 +88,10 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
         """
         super().__init__()
         d_model = config.d_model
-        content = EventContentEmbedding(config=config.embeddings, codec=codec, d_model=d_model)
-        self.backbone: Backbone = get_class(config.backbone._target_)(
+        content = embeddings.EventContentEmbedding(
+            config=config.embeddings, codec=codec, d_model=d_model
+        )
+        self.backbone: Backbone = hydra_utils.get_class(config.backbone._target_)(
             config.backbone, content, d_model=d_model, dropout=dropout
         )
         self.activity_dropout = config.activity_dropout
@@ -116,29 +124,29 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
             persistent=False,
         )
 
-    @abstractmethod
+    @abc.abstractmethod
     def _distributions(self, features: torch.Tensor) -> OutputT:
         """Read the distributions from shared features `[..., H]`."""
 
-    @abstractmethod
+    @abc.abstractmethod
     def _activity_nll(
         self, output: OutputT, *, real: torch.Tensor, targets: torch.Tensor
     ) -> torch.Tensor:
         """The negative log-likelihood `[K]` of the `targets` `[K]` at the `real` `[B, T]`
         positions."""
 
-    @abstractmethod
+    @abc.abstractmethod
     def _sampling_logits(self, output: OutputT) -> torch.Tensor:
         """The logits `[R, V]` one activity is drawn from, at each row of `output`."""
 
-    @abstractmethod
-    def _start(self, prefix: Events, *, num_samples: int, max_steps: int) -> Any:
+    @abc.abstractmethod
+    def _start(self, prefix: dataset.Events, *, num_samples: int, max_steps: int) -> Any:
         """Set the dropout masks of a generation and return the backbone state of its
         `B * S` rows, the samples of each prefix consecutive."""
 
-    def forward(self, batch: TraceCut) -> OutputT:
+    def forward(self, batch: dataset.PrefixSuffixBatch) -> OutputT:
         """Predict every suffix position in one teacher-forced pass."""
-        resample_masks(
+        dropout_lib.resample_masks(
             self,
             rows=batch.prefix.length.size(dim=0),
             device=batch.prefix.length.device,
@@ -155,7 +163,9 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
         hidden = self.backbone.decode(self._decoder_events(activities, times), prefix)
         return self._distributions(self.shared_layer(hidden))
 
-    def compute_loss(self, output: OutputT, batch: TraceCut) -> tuple[torch.Tensor, Loss]:
+    def compute_loss(
+        self, output: OutputT, batch: dataset.PrefixSuffixBatch
+    ) -> tuple[torch.Tensor, loss_lib.Loss]:
         """Score a teacher-forced pass by its equal-weight trace reconstruction loss.
 
         The activity term is the subclass's negative log-likelihood and the time term the
@@ -176,12 +186,14 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
             + log_variances
         )
         time_loss = time_nll.masked_fill(mask=~batch.timed_positions(), value=0.0).sum(dim=1)
-        return reconstruction_loss(
+        return loss_lib.reconstruction_loss(
             activity_loss=activity_loss, time_loss=time_loss, lengths=batch.suffix.length
         )
 
     @torch.no_grad()
-    def generate(self, prefix: Events, *, num_samples: int, max_steps: int) -> GeneratedSuffix:
+    def generate(
+        self, prefix: dataset.Events, *, num_samples: int, max_steps: int
+    ) -> GeneratedSuffix:
         """Draw `num_samples` suffixes per prefix from the prefix alone.
 
         Args:
@@ -234,8 +246,8 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
                 live, finished = live[writing], finished[writing]
                 next_activity, next_time = next_activity[writing], next_time[writing]
                 state = self.backbone.select(state, writing)
-                select_masks(self, writing)
-        resample_masks(self, rows=0, device=device, active=False)
+                dropout_lib.select_masks(self, writing)
+        dropout_lib.resample_masks(self, rows=0, device=device, active=False)
 
         activities, times = activities[:, :steps_taken], times[:, :steps_taken]
         positions = torch.arange(end=steps_taken, device=device)
@@ -272,7 +284,7 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
         )
         return activities, times
 
-    def _decoder_events(self, activities: torch.Tensor, times: torch.Tensor) -> Events:
+    def _decoder_events(self, activities: torch.Tensor, times: torch.Tensor) -> dataset.Events:
         """Wrap decoder input activities and input-encoded times `[B, T]` as events.
 
         Activity and time are the channels the decoder feeds itself, so they are the only ones
@@ -282,7 +294,7 @@ class AutoregressiveSuffixModel[OutputT: DecoderOutput](nn.Module, ABC):
         batch_size, seq_len = activities.shape
         zero = activities.new_zeros(size=())
         numeric = times.new_zeros(size=()).expand(batch_size, seq_len, self.num_numeric)
-        return Events(
+        return dataset.Events(
             activities=activities,
             resources=zero.expand(batch_size, seq_len),
             inter_event_times=times,

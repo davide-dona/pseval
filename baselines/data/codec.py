@@ -1,14 +1,13 @@
-from dataclasses import dataclass
-from functools import cached_property
+import dataclasses
+import functools
 
 import numpy as np
+import omegaconf
 import pandas as pd
-from omegaconf import DictConfig
-from pandas.api.types import is_numeric_dtype
 
 import pseval
-from baselines.data.features import derive_features
-from pseval.data import INTER_EVENT_MINUTES_KEY, RESOURCE_KEY
+from baselines.data import features
+from pseval import data
 
 # Special tokens. Each precedes the vocabulary of whichever channel carries it.
 PAD_TOKEN = 'PAD'  # Padding, aligning sequences to one width in a batch
@@ -25,7 +24,7 @@ FEATURE_TOKENS = (UNK_TOKEN,)
 MISSING_FEATURE = '<MISSING>'
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class ActivityColumn:
     """The activity channel: PAD, EOT, and SOS, then each benchmark vocabulary name in order.
 
@@ -45,11 +44,11 @@ class ActivityColumn:
         """Rows of the activity embedding table and classes of the activity head."""
         return self.first_name + len(self.vocabulary)
 
-    @cached_property
+    @functools.cached_property
     def _rows(self) -> dict[str, int]:
         return {name: self.first_name + i for i, name in enumerate(self.vocabulary)}
 
-    @cached_property
+    @functools.cached_property
     def _names(self) -> np.ndarray:
         return np.array(self.vocabulary, dtype=object)
 
@@ -62,7 +61,7 @@ class ActivityColumn:
         return self._names[rows - self.first_name]
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class CategoricalColumn:
     """One categorical channel of the log, and the vocabulary it is embedded through.
 
@@ -104,7 +103,7 @@ class CategoricalColumn:
         """Rows this channel owns in its table, its special tokens included."""
         return len(self.vocab) + len(self.special_tokens)
 
-    @cached_property
+    @functools.cached_property
     def to_index(self) -> dict[str, int]:
         """Each train value to its row. No value maps to a special token, so an unseen value
         falls through to `unk_index`."""
@@ -125,7 +124,7 @@ class CategoricalColumn:
         )
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class NumericColumn:
     """One numeric channel of the log, and the train-split statistics it is standardized with.
 
@@ -190,7 +189,7 @@ class NumericColumn:
         return np.isfinite(events[self.column].to_numpy(dtype=np.float64)).astype(np.float32)
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class Codec:
     """What a model's inputs and outputs are encoded through, fitted on the train split."""
 
@@ -207,7 +206,7 @@ class Codec:
     max_trace_length: int
 
     @classmethod
-    def fit(cls, benchmark: pseval.Benchmark, data_config: DictConfig) -> 'Codec':
+    def fit(cls, benchmark: pseval.Benchmark, data_config: omegaconf.DictConfig) -> 'Codec':
         """Fit the codec on the benchmark's train split, with its vocabulary and length cap.
 
         Args:
@@ -216,14 +215,14 @@ class Codec:
                 log-scaled.
         """
         train = benchmark.train
-        events = derive_features(train.events, train.case_offsets)
+        events = features.derive_features(train.events, train.case_offsets)
         log_scaled = set(data_config.log_scaled_features)
         categorical: list[CategoricalColumn] = []
         numeric: list[NumericColumn] = []
         # Row 0 of the shared feature table is the PAD every feature uses.
         offset = 1
         for column in data_config.event_features:
-            if is_numeric_dtype(events[column]):
+            if pd.api.types.is_numeric_dtype(events[column]):
                 numeric.append(NumericColumn.fit(events, column=column, log=column in log_scaled))
             else:
                 feature = CategoricalColumn.fit(
@@ -234,12 +233,14 @@ class Codec:
         return cls(
             activity=ActivityColumn(vocabulary=benchmark.vocabulary),
             resource=CategoricalColumn.fit(
-                events, column=RESOURCE_KEY, special_tokens=RESOURCE_TOKENS
+                events, column=data.RESOURCE_KEY, special_tokens=RESOURCE_TOKENS
             ),
             input_inter_event_time=NumericColumn.fit(
-                events, column=INTER_EVENT_MINUTES_KEY, log=True
+                events, column=data.INTER_EVENT_MINUTES_KEY, log=True
             ),
-            inter_event_time=NumericColumn.fit(events, column=INTER_EVENT_MINUTES_KEY, log=False),
+            inter_event_time=NumericColumn.fit(
+                events, column=data.INTER_EVENT_MINUTES_KEY, log=False
+            ),
             categorical_features=tuple(categorical),
             numeric_features=tuple(numeric),
             max_trace_length=benchmark.max_suffix_length,

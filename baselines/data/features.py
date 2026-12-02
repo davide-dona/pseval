@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from pseval.data import INTER_EVENT_MINUTES_KEY, TIMESTAMP_KEY
+from pseval import data
 
 # Minutes since the first event of the case, offered to the encoders as an event feature.
 CASE_ELAPSED_KEY = 'ts_start'
@@ -25,8 +25,8 @@ def derive_features(events: pd.DataFrame, offsets: np.ndarray) -> pd.DataFrame:
     Returns:
         A copy of `events` with `CASE_ELAPSED_KEY` and the four calendar columns added.
     """
-    total = np.cumsum(events[INTER_EVENT_MINUTES_KEY].to_numpy(np.float64))
-    calendar = events[TIMESTAMP_KEY].dt
+    total = np.cumsum(events[data.INTER_EVENT_MINUTES_KEY].to_numpy(np.float64))
+    calendar = events[data.TIMESTAMP_KEY].dt
     day = calendar.weekday  # 0 (Monday) .. 6 (Sunday)
     seconds = calendar.hour * 3600 + calendar.minute * 60 + calendar.second  # 0 .. 86399
     day_angle = (2 * np.pi * day / 7).to_numpy()

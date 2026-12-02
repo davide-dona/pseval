@@ -1,12 +1,12 @@
-from pathlib import Path
+import pathlib
 
+import omegaconf
 import torch
-from omegaconf import OmegaConf
 from torch import nn
 
 import pseval
-from baselines.data.codec import Codec
-from baselines.models.autoregressive import AutoregressiveSuffixModel, build_model
+from baselines.data import codec as codec_lib
+from baselines.models import autoregressive
 
 # What every checkpoint holds: the resolved run configuration, the digest of the benchmark it was
 # trained on, the selected weights, and the step and validation score they were selected at.
@@ -20,8 +20,8 @@ def save_checkpoint(
     benchmark: str,
     step: int,
     selection_score: float,
-    path: Path,
-) -> Path:
+    path: pathlib.Path,
+) -> pathlib.Path:
     """Save the model weights and run metadata to `path`, replacing it atomically."""
     temp = path.with_suffix('.pt.tmp')
     torch.save(
@@ -38,7 +38,7 @@ def save_checkpoint(
     return path
 
 
-def load_checkpoint(path: Path) -> dict:
+def load_checkpoint(path: pathlib.Path) -> dict:
     """Load a checkpoint on the CPU.
 
     Raises:
@@ -53,7 +53,7 @@ def load_checkpoint(path: Path) -> dict:
 
 def restore_model(
     checkpoint: dict, benchmark: pseval.Benchmark
-) -> tuple[AutoregressiveSuffixModel, Codec]:
+) -> tuple[autoregressive.AutoregressiveSuffixModel, codec_lib.Codec]:
     """Rebuild a checkpoint's model, refitting its codec on the benchmark it was trained on.
 
     Raises:
@@ -64,8 +64,8 @@ def restore_model(
         raise ValueError(
             f'The checkpoint was trained on another benchmark than {benchmark.dataset}'
         )
-    config = OmegaConf.create(checkpoint['config'])
-    codec = Codec.fit(benchmark, config.data)
-    model = build_model(config.model, codec)
+    config = omegaconf.OmegaConf.create(checkpoint['config'])
+    codec = codec_lib.Codec.fit(benchmark, config.data)
+    model = autoregressive.build_model(config.model, codec)
     model.load_state_dict(checkpoint['model_state_dict'])
     return model, codec
