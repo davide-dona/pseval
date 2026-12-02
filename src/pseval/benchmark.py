@@ -1,3 +1,4 @@
+import dataclasses
 import functools
 import hashlib
 import json
@@ -9,6 +10,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from pseval import contract as contract_lib
 from pseval import data
 from pseval import record as record_lib
 from pseval.metrics import scorer as scorer_lib
@@ -22,6 +24,7 @@ FILES = {
     'train': 'train.parquet',
     'validation': 'validation.parquet',
     'test': 'test.parquet',
+    'contract': 'contract.json',
     'scorer': 'scorer.json',
     'declare_hard': 'declare_hard.json',
     'declare_soft': 'declare_soft.json',
@@ -38,15 +41,15 @@ REFERENCE_SCORES = 'reference_scores.parquet'
 # The length of each case's shortest scored prefix, a column of the test split only. It is 1
 # except on the test cases running across the split separation, whose prefixes ending before it
 # would be predicted with training data from their future.
-SHORTEST_PREFIX_LEN_KEY = '_shortest_prefix_len'
+SHORTEST_PREFIX_LENGTH_KEY = '_shortest_prefix_length'
 
 
 class Benchmark:
     """One dataset's benchmark: a directory holding `FILES` and the reference scores.
 
-    `train` and `validation` are what a model may learn and select from. The test split is
-    reachable only through `pseval.generate`, which takes its prefixes and hands a model nothing
-    past a prefix's last event.
+    `train` and `validation` are what a model may learn and select from, and `contract` what its
+    forecasts must honor. The test split is reached only through `read_test_set`, by
+    `pseval.generate`, which hands a model nothing past a prefix's last event, and by scoring.
     """
 
     def __init__(self, directory: pathlib.Path) -> None:
@@ -65,7 +68,9 @@ class Benchmark:
         self._directory = directory
         self._dataset = records[0].dataset
         self._digest = _directory_digest(directory)
+        self._contract = contract_lib.Contract.load(directory / FILES['contract'])
         self._scorer = scorer_lib.Scorer.load(
+            contract=self._contract,
             path=directory / FILES['scorer'],
             hard=directory / FILES['declare_hard'],
             soft=directory / FILES['declare_soft'],
@@ -85,17 +90,9 @@ class Benchmark:
         return self._digest
 
     @property
-    def vocabulary(self) -> tuple[str, ...]:
-        """Every activity name a draw may hold: the train activities, sorted, then `UNK`.
-
-        An observed activity unseen in train is scored as `UNK`.
-        """
-        return self._scorer.vocabulary
-
-    @property
-    def max_suffix_length(self) -> int:
-        """The most events a draw may hold, the length of the longest case kept."""
-        return self._scorer.max_suffix_length
+    def contract(self) -> contract_lib.Contract:
+        """What every forecast must honor: the vocabulary and the length cap of its samples."""
+        return self._contract
 
     @property
     def scorer(self) -> scorer_lib.Scorer:
@@ -110,13 +107,52 @@ class Benchmark:
     def validation(self) -> data.Log:
         return read_split(self._directory / FILES['validation'])
 
-    def _test(self) -> data.Log:
-        """The test split, read only by `pseval.generate` and by scoring."""
-        return read_split(self._directory / FILES['test'])
 
-    def _reference_scores(self) -> pathlib.Path:
-        """The scores of the unconditional reference."""
-        return self._directory / REFERENCE_SCORES
+@dataclasses.dataclass(frozen=True, eq=False)
+class TestSet:
+    """The test split and the prefixes scored on it.
+
+    Attributes:
+        log: The test split.
+        shortest_prefix_lengths: `[cases]` the length of each case's shortest scored prefix, in
+            case order.
+    """
+
+    log: data.Log
+    shortest_prefix_lengths: np.ndarray
+
+    def prefixes(self) -> list[data.Prefix]:
+        """Every scored test prefix, in log order, each case's from its shortest scored one.
+
+        Returns:
+            list[data.Prefix]: The prefixes a model is asked about and scored on.
+        """
+        return self.log.prefixes(shortest_lengths=self.shortest_prefix_lengths)
+
+
+def read_test_set(benchmark: Benchmark) -> TestSet:
+    """Read a benchmark's test split and its scored prefixes.
+
+    Only `pseval.generate` and scoring call this: a model never sees the test split.
+
+    Args:
+        benchmark: The benchmark.
+
+    Returns:
+        TestSet: The test split and the shortest scored prefix length of each case.
+    """
+    events = pd.read_parquet(benchmark.directory / FILES['test'])
+    first_rows = events[data.CASE_KEY].ne(events[data.CASE_KEY].shift()).to_numpy()
+    shortest_lengths = events.loc[first_rows, SHORTEST_PREFIX_LENGTH_KEY].to_numpy(np.int64)
+    return TestSet(
+        log=data.Log(events.drop(columns=SHORTEST_PREFIX_LENGTH_KEY)),
+        shortest_prefix_lengths=shortest_lengths,
+    )
+
+
+def reference_scores_path(benchmark: Benchmark) -> pathlib.Path:
+    """The scores file of a benchmark's unconditional reference, read only by `skill`."""
+    return benchmark.directory / REFERENCE_SCORES
 
 
 def _directory_digest(directory: pathlib.Path) -> str:
@@ -159,7 +195,7 @@ def write_split(
     path: pathlib.Path,
     record: record_lib.Record,
     *,
-    shortest_prefix_lens: pd.Series | None = None,
+    shortest_prefix_lengths: pd.Series | None = None,
 ) -> None:
     """Write one split of a benchmark.
 
@@ -167,25 +203,25 @@ def write_split(
         events: The split's events, each case's rows consecutive and in time order.
         path: Destination file.
         record: The benchmark's record, stored in the split's metadata.
-        shortest_prefix_lens: The shortest scored prefix length of every case, indexed by case,
+        shortest_prefix_lengths: The shortest scored prefix length of every case, indexed by case,
             stored for the test split.
     """
-    if shortest_prefix_lens is not None:
+    if shortest_prefix_lengths is not None:
         events = events.assign(
-            **{SHORTEST_PREFIX_LEN_KEY: events[data.CASE_KEY].map(shortest_prefix_lens)}
+            **{SHORTEST_PREFIX_LENGTH_KEY: events[data.CASE_KEY].map(shortest_prefix_lengths)}
         )
     table = pa.Table.from_pandas(events, preserve_index=False)
     pq.write_table(table.cast(record.attach_to(table.schema)), path)
 
 
 def read_split(path: pathlib.Path) -> data.Log:
-    """Read one split written by `write_split`, with the shortest scored prefix lengths it
-    stores when it has them."""
+    """Read one split written by `write_split`, without the shortest scored prefix lengths.
+
+    Args:
+        path: The split file.
+
+    Returns:
+        data.Log: The split's events.
+    """
     events = pd.read_parquet(path)
-    if SHORTEST_PREFIX_LEN_KEY not in events.columns:
-        return data.Log(events)
-    first_rows = events[data.CASE_KEY].ne(events[data.CASE_KEY].shift()).to_numpy()
-    shortest_prefix_lens = events.loc[first_rows, SHORTEST_PREFIX_LEN_KEY].to_numpy(np.int64)
-    return data.Log(
-        events.drop(columns=SHORTEST_PREFIX_LEN_KEY), shortest_prefix_lens=shortest_prefix_lens
-    )
+    return data.Log(events.drop(columns=SHORTEST_PREFIX_LENGTH_KEY, errors='ignore'))

@@ -20,7 +20,7 @@ class DatasetSpec:
     test_fraction: float = 0.2
     split_seed: int = 42
     # Percentile of case length, in events, above which a case is dropped. Measured on the whole
-    # log as read, and the length cap of every draw.
+    # log as read, and the length cap of every sample.
     max_length_percentile: float = 98.5
     # Percentile of case duration above which a case is dropped, on the whole log as read.
     max_duration_percentile: float = 99.9

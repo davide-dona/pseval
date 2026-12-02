@@ -1,8 +1,11 @@
 # pseval
 
-pseval is the evaluation protocol for probabilistic suffix prediction: a model draws suffixes for
+pseval is the evaluation protocol for probabilistic suffix prediction: a model samples suffixes for
 observed process prefixes, and pseval scores them, owning everything that decides what a reported
 number means, from splits to metrics. Training and selection belong to the model author.
+
+The repository is still under development, so any signature or public API may change: do not keep
+backward compatibility shims, aliases, or deprecated paths for the sake of existing callers.
 
 ## Safety and Correctness
 
@@ -19,9 +22,11 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| Model boundary: `Prefix`, `Log`, `PrefixBatch`, `Suffix`, `Draw`, `Forecast`, `SuffixModel` | `src/pseval/data.py`, `src/pseval/model.py` |
+| Model boundary: `Prefix`, `Log`, `PrefixBatch`, `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | `src/pseval/data.py`, `src/pseval/model.py` |
+| The model contract: `Contract`, its vocabulary, `UNK`, the length cap, and the forecast checks | `src/pseval/contract.py` |
 | Dataset specs, log filtering, the split, the benchmark directory, its digest, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
-| Artifact records and digests | `src/pseval/record.py` |
+| Artifact records, input roles, and digests | `src/pseval/record.py` |
+| Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
 | Test-split sampling and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metric definitions, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
 | The scores file, summaries, skill, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |

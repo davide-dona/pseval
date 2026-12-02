@@ -4,6 +4,7 @@ import os
 import pathlib
 from concurrent import futures
 
+import numpy as np
 import pandas as pd
 import torch
 import tqdm
@@ -25,7 +26,6 @@ class _Worker:
     """What one pool process holds for the whole of its life."""
 
     generations: generation_store.GenerationsReader
-    num_samples: int
     test: data.Log
     scorer: scorer_lib.Scorer
 
@@ -36,7 +36,6 @@ _worker: _Worker
 
 def _init_worker(
     generations: pathlib.Path,
-    num_samples: int,
     test: data.Log,
     scorer: scorer_lib.Scorer,
     processes: int,
@@ -46,24 +45,33 @@ def _init_worker(
     torch.cuda.set_per_process_memory_fraction(1 / processes)
     _worker = _Worker(
         generations=generation_store.GenerationsReader(generations),
-        num_samples=num_samples,
         test=test,
         scorer=scorer,
     )
 
 
-def _score_block(block: int) -> pd.DataFrame:
-    """Validate and score one row group, one scores row per prefix."""
-    test, forecasts = _worker.test, _worker.generations.block(block)
-    keys = pd.DataFrame(
-        {
-            'case_id': [prefix.case_id for prefix, _ in forecasts],
-            'prefix_len': [prefix.length for prefix, _ in forecasts],
-            'suffix_len': [len(test.suffix(prefix)) for prefix, _ in forecasts],
-        }
+@dataclasses.dataclass(frozen=True, eq=False)
+class _ScoredBlock:
+    """The scores of one block of a generations file."""
+
+    prefixes: list[data.Prefix]
+    # [prefixes] The length of each prefix's observed suffix.
+    suffix_lengths: np.ndarray
+    # One row per prefix, one column per metric.
+    metrics: pd.DataFrame
+
+
+def _score_block(index: int) -> _ScoredBlock:
+    """Score one block of the generations file, one scores row per prefix."""
+    test, forecasts = _worker.test, _worker.generations.read_block(index)
+    prefixes = [forecast.prefix for forecast in forecasts]
+    return _ScoredBlock(
+        prefixes=prefixes,
+        suffix_lengths=np.fromiter(
+            (len(test.suffix(prefix)) for prefix in prefixes), np.int64, len(prefixes)
+        ),
+        metrics=_worker.scorer.score(log=test, forecasts=forecasts),
     )
-    scores = _worker.scorer.score(test, forecasts, num_samples=_worker.num_samples)
-    return pd.concat([keys, scores], axis=1)
 
 
 def score(
@@ -75,13 +83,13 @@ def score(
 ) -> pathlib.Path:
     """Score a generations file and write the scores file.
 
-    The file must come from this benchmark and answer every test prefix exactly once, each with
-    the same draw count. Prefixes and observed suffixes are read from the benchmark. Each row group
-    is scored in a worker process; the scores file holds one row per prefix in file order, with
-    every metric, and a record naming the model, the benchmark, and the generations file.
+    The file must be one `pseval.generate` wrote on this benchmark, whose forecasts it checked, so
+    they are trusted here. Observed suffixes are read from the benchmark. Each block is scored in a
+    worker process; the scores file holds one row per prefix in file order, with every
+    metric, and a record naming the model, the benchmark, and the generations file.
 
     Args:
-        generations: The generations file, from `pseval.generate` or written to its format.
+        generations: The generations file, from `pseval.generate`.
         benchmark: The benchmark it was generated on.
         path: Destination, `scores.parquet` beside the generations by default. An existing file
             is replaced only once scoring succeeds.
@@ -91,22 +99,21 @@ def score(
         The scores file.
 
     Raises:
-        ValueError: If the generations break the protocol contract. Any earlier file at `path` is
+        ValueError: If the generations come from another benchmark. Any earlier file at `path` is
             left as it was.
     """
     path = generations.with_name('scores.parquet') if path is None else path
     with generation_store.GenerationsReader(generations) as file:
-        file.record.require_input('benchmark', benchmark.digest)
-        label, blocks, num_prefixes = file.record.label, file.blocks, file.num_prefixes
-        prefixes = file.prefixes()
-        num_samples = file.num_samples()
-    test = benchmark._test()
-    if len(set(prefixes)) != len(prefixes) or set(prefixes) != set(test.prefixes()):
-        raise ValueError('The generations must answer every test prefix exactly once')
+        file.record.require_input(role=record_lib.InputRole.BENCHMARK, expected=benchmark.digest)
+        model_name = file.record.model_name
+        num_blocks, num_prefixes = file.num_blocks, file.num_prefixes
     record = record_lib.Record(
         dataset=benchmark.dataset,
-        label=label,
-        inputs={'benchmark': benchmark.digest, 'generations': record_lib.digest(generations)},
+        model_name=model_name,
+        inputs={
+            record_lib.InputRole.BENCHMARK: benchmark.digest,
+            record_lib.InputRole.GENERATIONS: record_lib.digest(generations),
+        },
     )
     processes = workers if workers is not None else min(os.cpu_count() or 1, MAX_DEFAULT_WORKERS)
     with (
@@ -117,10 +124,19 @@ def score(
             max_workers=processes,
             mp_context=multiprocessing.get_context('spawn'),
             initializer=_init_worker,
-            initargs=(generations, num_samples, test, benchmark.scorer, processes),
+            initargs=(
+                generations,
+                benchmark_lib.read_test_set(benchmark).log,
+                benchmark.scorer,
+                processes,
+            ),
         ) as executor,
     ):
-        for block in executor.map(_score_block, range(blocks)):
-            writer.write(block)
-            progress.update(len(block))
+        for block in executor.map(_score_block, range(num_blocks)):
+            writer.write(
+                prefixes=block.prefixes,
+                suffix_lengths=block.suffix_lengths,
+                metrics=block.metrics,
+            )
+            progress.update(len(block.prefixes))
     return path

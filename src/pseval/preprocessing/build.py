@@ -2,6 +2,7 @@ import pathlib
 import tempfile
 
 from pseval import benchmark as benchmark_lib
+from pseval import contract as contract_lib
 from pseval import data
 from pseval import record as record_lib
 from pseval.generation import generate
@@ -39,10 +40,10 @@ def build(
     # Once scored, the generation file is deleted.
     with tempfile.TemporaryDirectory() as temporary:
         generations = generate.generate(
-            reference.Unconditional(benchmark.train),
-            benchmark,
-            pathlib.Path(temporary) / 'generations.parquet',
-            label='unconditional',
+            model=reference.Unconditional(benchmark.train),
+            benchmark=benchmark,
+            path=pathlib.Path(temporary) / 'generations.parquet',
+            model_name='unconditional',
         )
         score.score(
             generations, benchmark, path=directory / benchmark_lib.REFERENCE_SCORES, workers=workers
@@ -51,7 +52,7 @@ def build(
 
 
 def _write_files(spec: specs.DatasetSpec, original: pathlib.Path, directory: pathlib.Path) -> None:
-    """Write the splits, the scorer fitted on train, and the spec, every file of `FILES`."""
+    """Write the splits, the contract and scorer fitted on train, and the spec: every `FILES`."""
     # Check the originality of the log
     if record_lib.digest(original) != spec.original_sha256:
         raise ValueError(f'{original} is not the original {spec.name} log')
@@ -59,12 +60,15 @@ def _write_files(spec: specs.DatasetSpec, original: pathlib.Path, directory: pat
     # Build the record of the log
     directory.mkdir(parents=True)
     record = record_lib.Record(
-        dataset=spec.name, label=None, inputs={'original': spec.original_sha256}
+        dataset=spec.name,
+        model_name=None,
+        inputs={record_lib.InputRole.ORIGINAL: spec.original_sha256},
     )
 
     # Split the log and write the splits
-    prepared = pipeline.split_log(spec, original)
-    split = prepared.split
+    log = pipeline.read_original(spec=spec, path=original)
+    max_length = pipeline.length_cutoff(spec=spec, log=log)
+    split = pipeline.split_log(spec=spec, log=log, max_length=max_length)
     benchmark_lib.write_split(split.train, directory / benchmark_lib.FILES['train'], record)
     benchmark_lib.write_split(
         split.validation, directory / benchmark_lib.FILES['validation'], record
@@ -73,11 +77,14 @@ def _write_files(spec: specs.DatasetSpec, original: pathlib.Path, directory: pat
         split.test,
         directory / benchmark_lib.FILES['test'],
         record,
-        shortest_prefix_lens=split.shortest_prefix_lens,
+        shortest_prefix_lengths=split.shortest_prefix_lengths,
     )
+    train = data.Log(split.train)
+    contract = contract_lib.Contract.fit(train=train, max_suffix_length=max_length)
+    contract.save(directory / benchmark_lib.FILES['contract'])
     scorer = scorer_lib.Scorer.fit(
-        data.Log(split.train),
-        max_suffix_length=prepared.max_suffix_length,
+        train=train,
+        contract=contract,
         declare_hard_min_support=spec.declare_hard_min_support,
         declare_hard_min_confidence=spec.declare_hard_min_confidence,
         declare_max_cardinality=spec.declare_max_cardinality,

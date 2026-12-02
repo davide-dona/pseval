@@ -1,4 +1,5 @@
 from pseval.metrics import inputs as inputs_lib
+from pseval.metrics import metric as metric_lib
 from pseval.metrics.functions import scoring_rules
 
 MINUTES_PER_DAY = 1440.0
@@ -16,3 +17,14 @@ def remaining_time(inputs: inputs_lib.MetricInputs) -> dict[str, float]:
             days, observed_days, noise=inputs.pit_noise
         ),
     }
+
+
+FAMILY = metric_lib.MetricFamily(
+    name='remaining_time',
+    metrics=(
+        metric_lib.Metric(name='remaining_time_crps_days', proper=True),
+        metric_lib.Metric(name='remaining_time_crps_spread_days'),
+        metric_lib.Metric(name='remaining_time_truth_quantile'),
+    ),
+    compute=remaining_time,
+)

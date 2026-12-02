@@ -71,7 +71,7 @@ class SignatureKernel:
         """
         return embed(
             np.fromiter(map(axes.__getitem__, suffix.activities), np.int64, len(suffix)),
-            suffix.inter_event_time_minutes,
+            suffix.inter_event_minutes,
             time_scale=self.time_scale,
             alphabet=self.alphabet,
         )

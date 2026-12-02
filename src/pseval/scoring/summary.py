@@ -9,8 +9,13 @@ import pandas as pd
 class Summary:
     """One value per metric, overall and by length: equal-weight means, or their skill.
 
-    `overall` holds one value per metric. `by_prefix_length` and `by_suffix_length` hold one row
-    per length present, ascending, with a `prefixes` column counting its prefixes.
+    Attributes:
+        prefixes: How many prefixes were summarized.
+        overall: One value per metric, indexed by metric name.
+        by_prefix_length: One row per prefix length present, ascending, with a `prefixes` column
+            counting its prefixes.
+        by_suffix_length: One row per true suffix length present, ascending, with a `prefixes`
+            column counting its prefixes.
     """
 
     prefixes: int
@@ -24,9 +29,9 @@ def means(values: pd.DataFrame) -> pd.Series:
     return pd.Series({column: math.fsum(values[column]) / len(values) for column in values})
 
 
-def _bucket_means(frame: pd.DataFrame, column: str, keys: list[str]) -> pd.DataFrame:
+def _bucket_means(frame: pd.DataFrame, column: str, names: list[str]) -> pd.DataFrame:
     rows = {
-        length: pd.concat([pd.Series({'prefixes': len(group)}), means(group[keys])])
+        length: pd.concat([pd.Series({'prefixes': len(group)}), means(group[names])])
         for length, group in frame.groupby(column, sort=True)
     }
     buckets = pd.DataFrame.from_dict(rows, orient='index')
@@ -34,17 +39,20 @@ def _bucket_means(frame: pd.DataFrame, column: str, keys: list[str]) -> pd.DataF
     return buckets.astype({'prefixes': np.int64})
 
 
-def summarize(frame: pd.DataFrame, keys: list[str]) -> Summary:
-    """Equal-weight means of the metric columns `keys`, overall, by prefix length, and by true
+def summarize(frame: pd.DataFrame, names: list[str]) -> Summary:
+    """Equal-weight means of the metric columns `names`, overall, by prefix length, and by true
     suffix length.
 
     Args:
-        frame: One row per prefix.
-        keys: The metric columns to average.
+        frame: One row per prefix, holding `prefix_length`, `suffix_length`, and `names`.
+        names: The metric columns to average.
+
+    Returns:
+        Summary: The means of every metric of `names`.
     """
     return Summary(
         prefixes=len(frame),
-        overall=means(frame[keys]),
-        by_prefix_length=_bucket_means(frame, 'prefix_len', keys),
-        by_suffix_length=_bucket_means(frame, 'suffix_len', keys),
+        overall=means(frame[names]),
+        by_prefix_length=_bucket_means(frame=frame, column='prefix_length', names=names),
+        by_suffix_length=_bucket_means(frame=frame, column='suffix_length', names=names),
     )

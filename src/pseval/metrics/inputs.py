@@ -15,9 +15,15 @@ PIT_SEED = 42
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Pairing:
-    """One prefix's forecast and the observed suffix it is scored against."""
+    """One prefix's forecast and the observed suffix it is scored against.
 
-    prefix: data.Prefix
+    Attributes:
+        prefix_activities: The activity names of the prefix, those outside the vocabulary as
+            `UNK`.
+        forecast: The prefix and the model's samples for it.
+        observed: The observed suffix, its activities outside the vocabulary as `UNK`.
+    """
+
     prefix_activities: tuple[str, ...]
     forecast: data.Forecast
     observed: data.Suffix
@@ -31,16 +37,16 @@ class MetricInputs:
     pairing: Pairing
     # Uniform in [0, 1) breaking PIT ties, seeded by the prefix alone.
     pit_noise: float
-    # [K + 1, K + 1] normalized signature kernel between the draws and, last, the observed suffix.
+    # [K + 1, K + 1] normalized signature kernel between the samples and, last, the observed suffix.
     signature_gram: np.ndarray
-    # [K + 1, K + 1] normalized signature kernel between the activities of the draws and, last,
+    # [K + 1, K + 1] normalized signature kernel between the activities of the samples and, last,
     # of the observed suffix.
     activity_gram: np.ndarray
-    # [K] Whether the prefix completed by each draw satisfies the hard Declare model.
-    draw_full_conformance: np.ndarray
+    # [K] Whether the prefix completed by each sample satisfies the hard Declare model.
+    sample_full_conformance: np.ndarray
     # Whether the prefix completed by its observed suffix satisfies the hard Declare model.
     observed_full_conformance: float
-    # [K + 1, R] Whether the prefix completed by each draw and, last, by the observed suffix
+    # [K + 1, R] Whether the prefix completed by each sample and, last, by the observed suffix
     # witnesses each soft Declare rule.
     soft_witnesses: np.ndarray
 
@@ -60,7 +66,7 @@ class MetricInputs:
             pairings: Prefixes, their forecasts, and their observed suffixes.
             hard_checker: Checks full conformance of each prefix completed by each suffix.
             soft_checker: Checks which soft rules each prefix completed by each suffix witnesses.
-            kernel: Signature kernel comparing the draws and observed suffix of each prefix,
+            kernel: Signature kernel comparing the samples and observed suffix of each prefix,
                 jointly and by their activities alone.
             axes: Each activity name to its signature kernel axis.
 
@@ -74,13 +80,13 @@ class MetricInputs:
         witnesses = _per_prefix(soft_checker.witnesses(traces), pairings)
         grams = kernel.grams(
             [
-                [kernel.embed(suffix, axes=axes) for suffix in _draws_then_observed(pairing)]
+                [kernel.embed(suffix, axes=axes) for suffix in _samples_then_observed(pairing)]
                 for pairing in pairings
             ]
             + [
                 [
                     kernel.embed_activities(suffix, axes=axes)
-                    for suffix in _draws_then_observed(pairing)
+                    for suffix in _samples_then_observed(pairing)
                 ]
                 for pairing in pairings
             ]
@@ -91,7 +97,7 @@ class MetricInputs:
                 pit_noise=_pit_noise(pairing),
                 signature_gram=gram,
                 activity_gram=activity_gram,
-                draw_full_conformance=conformance[:-1],
+                sample_full_conformance=conformance[:-1],
                 observed_full_conformance=float(conformance[-1]),
                 soft_witnesses=soft_witnesses,
             )
@@ -106,17 +112,17 @@ class MetricInputs:
         ]
 
 
-def _draws_then_observed(pairing: Pairing) -> list[data.Suffix]:
-    """One prefix's draws, then its observed suffix."""
-    return [*pairing.forecast, pairing.observed]
+def _samples_then_observed(pairing: Pairing) -> list[data.Suffix]:
+    """One prefix's samples, then its observed suffix."""
+    return [*pairing.forecast.samples, pairing.observed]
 
 
 def _completed_traces(pairings: Sequence[Pairing]) -> list[tuple[str, ...]]:
-    """Each prefix completed by each of its draws, then by its observed suffix, over the batch."""
+    """Each prefix completed by each of its samples, then by its observed suffix, over the batch."""
     return [
         pairing.prefix_activities + suffix.activities
         for pairing in pairings
-        for suffix in _draws_then_observed(pairing)
+        for suffix in _samples_then_observed(pairing)
     ]
 
 
@@ -128,5 +134,6 @@ def _per_prefix(values: np.ndarray, pairings: Sequence[Pairing]) -> list[np.ndar
 
 def _pit_noise(pairing: Pairing) -> float:
     """The uniform breaking one prefix's PIT ties, seeded by the prefix."""
-    seed = (PIT_SEED, zlib.crc32(pairing.prefix.case_id.encode()), pairing.prefix.length)
+    prefix = pairing.forecast.prefix
+    seed = (PIT_SEED, zlib.crc32(prefix.case_id.encode()), prefix.length)
     return float(np.random.default_rng(seed).random())

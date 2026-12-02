@@ -44,7 +44,7 @@ class OutOfTimeSplit:
         train: The cases finished before the separation and not drawn for validation.
         validation: A seeded random sample of the cases finished before the separation.
         test: The cases still running at the separation.
-        shortest_prefix_lens: The length of each test case's shortest scored prefix, indexed by
+        shortest_prefix_lengths: The length of each test case's shortest scored prefix, indexed by
             case: on a case started before the separation the first prefix reaching past it, and
             1 on every other case.
     """
@@ -52,7 +52,7 @@ class OutOfTimeSplit:
     train: pd.DataFrame
     validation: pd.DataFrame
     test: pd.DataFrame
-    shortest_prefix_lens: pd.Series
+    shortest_prefix_lengths: pd.Series
 
 
 def out_of_time_split(
@@ -69,7 +69,7 @@ def out_of_time_split(
         log: The filtered log, sorted by case start and then by timestamp.
         validation_fraction: Fraction of all cases drawn from the train cases for validation.
         test_fraction: Fraction of all cases the separation time is placed at.
-        seed: Seed of the validation draw.
+        seed: Seed choosing the validation cases.
 
     Returns:
         The three splits and the shortest scored prefix length of every test case.
@@ -95,7 +95,7 @@ def out_of_time_split(
     # since they would be predicted with training data from their future.
     crossing = test_cases.difference(ranked.index[first_test_case:])
     test = log[log[data.CASE_KEY].isin(test_cases)]
-    shortest_prefix_lens = _shortest_prefix_lens(
+    shortest_prefix_lengths = _shortest_prefix_lengths(
         test, separation_ts=separation_ts, crossing=crossing
     )
 
@@ -111,11 +111,11 @@ def out_of_time_split(
         train=train[~train[data.CASE_KEY].isin(validation_cases)],
         validation=train[train[data.CASE_KEY].isin(validation_cases)],
         test=test,
-        shortest_prefix_lens=shortest_prefix_lens,
+        shortest_prefix_lengths=shortest_prefix_lengths,
     )
 
 
-def _shortest_prefix_lens(
+def _shortest_prefix_lengths(
     split: pd.DataFrame, *, separation_ts: np.datetime64, crossing: pd.Index
 ) -> pd.Series:
     """Each case's shortest scored prefix length, indexed by case: on the crossing cases the

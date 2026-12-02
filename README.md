@@ -7,23 +7,23 @@ uv add git+https://github.com/davide-dona/pseval@v1.0.0
 ```
 
 Train your model on `benchmark.train` and `benchmark.validation` however you like, comparing
-candidates with `pseval.validate`. pseval only calls its `sample`, then scores the test draws.
+candidates with `pseval.validate`. pseval only calls its `sample`, which must return one
+`pseval.Forecast` per prefix within `benchmark.contract`, then scores the test samples.
 
 ```python
 import pseval
 
 benchmark = pseval.load_benchmark('sepsis')
 model = train(benchmark.train, benchmark.validation)  # yours
-print(pseval.validate(model, benchmark)['joint']['signature_kernel_score'])
+print(pseval.validate(model, benchmark).overall['signature_kernel_score'])
 
 generations = pseval.generate(
-    model,
-    benchmark,
-    directory / 'generations.parquet',
-    label='mine',
+    model=model,
+    benchmark=benchmark,
+    path=directory / 'generations.parquet',
+    model_name='mine',
 )
-with pseval.ScoresReader(pseval.score(generations, benchmark)) as reader:
-    scores = reader.read()
+scores = pseval.Scores.read(pseval.score(generations=generations, benchmark=benchmark))
 print(scores.summary().overall)
 print(pseval.skill(scores, benchmark).overall)
 ```

@@ -1,4 +1,3 @@
-import dataclasses
 import pathlib
 
 import numpy as np
@@ -7,19 +6,6 @@ import pandas as pd
 from pseval import data
 from pseval.preprocessing import filters, specs
 from pseval.preprocessing import split as split_lib
-
-
-@dataclasses.dataclass(frozen=True)
-class PreparedLog:
-    """An original log filtered, sorted, and split, with the length cap of its draws.
-
-    Attributes:
-        split: The out-of-time split of the kept cases.
-        max_suffix_length: The case length cutoff in events, also the most events a draw may hold.
-    """
-
-    split: split_lib.OutOfTimeSplit
-    max_suffix_length: int
 
 
 def read_original(spec: specs.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
@@ -46,24 +32,40 @@ def read_original(spec: specs.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
     return log
 
 
-def split_log(spec: specs.DatasetSpec, original: pathlib.Path) -> PreparedLog:
-    """Filter, sort, and split an original log.
+def length_cutoff(spec: specs.DatasetSpec, log: pd.DataFrame) -> int:
+    """The case length above which a case is dropped, also the most events a sample may hold.
 
-    Drops the cases running longer than the duration percentile or longer than the length
-    percentile, both read off the log as read, then the cases starting too late to be seen
-    finishing, read off what the outlier filter left. Sorts the rest, adds each event's
-    inter-event minutes, and splits it out of time.
+    Args:
+        spec: The dataset's spec.
+        log: The original log as read.
 
     Returns:
-        The split, and the length cutoff as the length cap of every draw.
+        int: The `max_length_percentile` of case lengths in events, rounded up.
     """
-    log = read_original(spec, original)
-    # Get the duration and length cutoffs
+    return int(np.ceil(np.percentile(filters.case_lengths(log), spec.max_length_percentile)))
+
+
+def split_log(
+    spec: specs.DatasetSpec, log: pd.DataFrame, *, max_length: int
+) -> split_lib.OutOfTimeSplit:
+    """Filter, sort, and split an original log.
+
+    Drops the cases running longer than the duration percentile or holding more than
+    `max_length` events, both read off the log as read, then the cases starting too late to be
+    seen finishing, read off what the outlier filter left. Sorts the rest, adds each event's
+    inter-event minutes, and splits it out of time.
+
+    Args:
+        spec: The dataset's spec.
+        log: The original log as read by `read_original`.
+        max_length: The case length cutoff, from `length_cutoff` on the same log.
+
+    Returns:
+        split_lib.OutOfTimeSplit: The split of the kept cases.
+    """
     max_duration_days = float(
         np.percentile(filters.case_durations(log), spec.max_duration_percentile)
     )
-    max_length = int(np.ceil(np.percentile(filters.case_lengths(log), spec.max_length_percentile)))
-    # Drop the cases that are too long or too short
     log = filters.drop_outlier_cases(
         log, max_duration_days=max_duration_days, max_length=max_length
     )
@@ -75,10 +77,9 @@ def split_log(spec: specs.DatasetSpec, original: pathlib.Path) -> PreparedLog:
     log = filters.drop_cases_starting_late(log, min_observed_days=min_observed_days)
 
     # Split the log out of time
-    split = split_lib.out_of_time_split(
+    return split_lib.out_of_time_split(
         split_lib.add_inter_event_minutes(split_lib.sort_log(log)),
         validation_fraction=spec.validation_fraction,
         test_fraction=spec.test_fraction,
         seed=spec.split_seed,
     )
-    return PreparedLog(split=split, max_suffix_length=max_length)

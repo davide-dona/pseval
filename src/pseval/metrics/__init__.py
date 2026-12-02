@@ -1,4 +1,5 @@
-from pseval.metrics.columns import METRIC_FAMILIES, METRIC_KEYS, PROPER_SCORES, PrefixScores
+from pseval.metrics.catalog import FAMILIES, METRIC_NAMES, PROPER_METRIC_NAMES
+from pseval.metrics.metric import Metric, MetricFamily
 from pseval.metrics.scorer import Scorer
 
-__all__ = ['METRIC_FAMILIES', 'METRIC_KEYS', 'PROPER_SCORES', 'PrefixScores', 'Scorer']
+__all__ = ['FAMILIES', 'METRIC_NAMES', 'PROPER_METRIC_NAMES', 'Metric', 'MetricFamily', 'Scorer']
