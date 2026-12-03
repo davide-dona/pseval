@@ -9,7 +9,8 @@ prefix's activities and observed suffix as a `Pairing`; file handling belongs to
 
 | Module | Owns |
 | --- | --- |
-| `scorer.py` | `Scorer`: the Declare models and kernel fitted on train, save, load, and batch scoring. |
+| `scorer.py` | `Scorer`: the vocabulary, Declare models, and kernel fitted on train, save, load, and batch scoring. |
+| `vocabulary.py` | `Vocabulary` and `UNK`: the train activities, their kernel axes, and the mapping of any other name. |
 | `metric.py` | `Metric` and `MetricFamily`: a scores column and the definition function computing a family of them. |
 | `catalog.py` | `FAMILIES`, and `METRIC_NAMES` and `PROPER_METRIC_NAMES` derived from it. |
 | `inputs.py` | `Pairing`, and `MetricInputs`: a pairing and the values its metrics share. |
@@ -23,8 +24,8 @@ prefix's activities and observed suffix as a `Pairing`; file handling belongs to
   metric means a `Metric` in one `FAMILY`, marked `proper` only for a fair scoring rule, and an
   entry in its definition function; it changes the scores schema, so older scores files stop
   loading.
-- `Scorer.score` trusts forecasts that `Contract.require_forecasts` admitted, only with at least
-  two samples, so neither definitions nor helpers guard smaller sample counts.
+- `Scorer.score` trusts forecasts that `pseval.model.forecast_batches` admitted, only with at
+  least two samples, so neither definitions nor helpers guard smaller sample counts.
 - A `definitions/` function unpacks its inputs and converts units at the top, names only values
   that several columns use, and returns one expression per column in its `FAMILY` order.
 - `PROPER_METRIC_NAMES` are the fair scoring rules models are ranked on, lower is better. Every other
@@ -33,8 +34,9 @@ prefix's activities and observed suffix as a `Pairing`; file handling belongs to
   kernel call per batch, for the joint and activity paths together, since each has a fixed cost
   per call. Score batches, not single
   prefixes.
-- The vocabulary, `UNK`, and the length cap belong to `pseval.contract.Contract`; the scorer
-  reads the kernel axes and the `UNK` mapping from it.
+- The vocabulary is fitted on train and stored in `scorer.json`; models never see it. The scorer
+  maps every activity outside it to `UNK` on all sides, the prefix, the observed suffix, and each
+  sample, so a sampled unseen name scores like an observed one and the kernel axes stay fixed.
 - The hard Declare model is mined at the spec's thresholds and only decides full conformance.
   The soft model holds every rule some train trace witnesses, hard rules included, at
   confidence 0; the support score forecasts each rule's non-vacuous satisfaction per prefix.

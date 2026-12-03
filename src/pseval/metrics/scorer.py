@@ -9,9 +9,8 @@ import declarray
 import numpy as np
 import pandas as pd
 
-from pseval import contract as contract_lib
 from pseval import data
-from pseval.metrics import catalog, signature
+from pseval.metrics import catalog, signature, vocabulary
 from pseval.metrics import inputs as inputs_lib
 
 
@@ -20,7 +19,8 @@ class Scorer:
     """The scoring state fitted on a benchmark's train split, and the scoring it drives.
 
     Attributes:
-        contract: The benchmark's contract, whose vocabulary names the kernel axes and `UNK`.
+        vocabulary: The train activities, which name the kernel axes, and `UNK`, which every
+            other activity is scored as.
         hard: The Declare model mined on train at the spec's thresholds, on activity names, whose
             rules full conformance checks.
         soft: Every Declare rule witnessed in some train trace, whose non-vacuous satisfaction the
@@ -28,7 +28,7 @@ class Scorer:
         kernel: The signature kernel calibrated on train.
     """
 
-    contract: contract_lib.Contract
+    vocabulary: vocabulary.Vocabulary
     hard: declarray.DeclareModel
     soft: declarray.DeclareModel
     kernel: signature.SignatureKernel
@@ -37,17 +37,15 @@ class Scorer:
     def fit(
         cls,
         train: data.Log,
-        contract: contract_lib.Contract,
         *,
         declare_hard_min_support: float,
         declare_hard_min_confidence: float,
         declare_max_cardinality: int,
     ) -> Self:
-        """Mine both Declare models and calibrate the signature kernel.
+        """Read the vocabulary, mine both Declare models, and calibrate the signature kernel.
 
         Args:
             train: The train split.
-            contract: The contract fitted on the same split.
             declare_hard_min_support: Least non-vacuous support a hard constraint reaches.
             declare_hard_min_confidence: Least confidence a hard constraint reaches.
             declare_max_cardinality: Largest occurrence count of the cardinality templates of
@@ -55,7 +53,11 @@ class Scorer:
 
         Returns:
             Scorer: The fitted scorer.
+
+        Raises:
+            ValueError: If the train split holds an activity named `UNK`.
         """
+        train_vocabulary = vocabulary.Vocabulary.fit(train)
         events = train.events()
         activities = events[data.ACTIVITY_KEY].astype(str)
         traces = activities.groupby(events[data.CASE_KEY], sort=False).agg(list).tolist()
@@ -66,39 +68,34 @@ class Scorer:
             max_cardinality=declare_max_cardinality,
         )
         return cls(
-            contract=contract,
+            vocabulary=train_vocabulary,
             hard=hard,
             soft=_mine_soft(traces, max_cardinality=declare_max_cardinality),
-            kernel=_fit_kernel(train, alphabet=len(contract.vocabulary)),
+            kernel=_fit_kernel(train, alphabet=len(train_vocabulary.names)),
         )
 
     def save(self, *, path: pathlib.Path, hard: pathlib.Path, soft: pathlib.Path) -> None:
-        """Write the fitted scorer as a benchmark stores it, its contract aside.
+        """Write the fitted scorer as a benchmark stores it.
 
         Args:
-            path: Destination of the kernel calibration.
+            path: Destination of the vocabulary and the kernel calibration.
             hard: Destination of the hard Declare model, on activity names.
             soft: Destination of the soft Declare model, on activity names.
         """
         self.hard.save(hard)
         self.soft.save(soft)
-        payload = {'signature_kernel': self.kernel.as_dict()}
+        payload = {
+            'vocabulary': list(self.vocabulary.names),
+            'signature_kernel': self.kernel.as_dict(),
+        }
         path.write_text(json.dumps(payload, indent=4) + '\n')
 
     @classmethod
-    def load(
-        cls,
-        contract: contract_lib.Contract,
-        *,
-        path: pathlib.Path,
-        hard: pathlib.Path,
-        soft: pathlib.Path,
-    ) -> Self:
+    def load(cls, *, path: pathlib.Path, hard: pathlib.Path, soft: pathlib.Path) -> Self:
         """Read a fitted scorer written by `save`.
 
         Args:
-            contract: The benchmark's contract.
-            path: The kernel calibration.
+            path: The vocabulary and the kernel calibration.
             hard: The hard Declare model.
             soft: The soft Declare model.
 
@@ -107,7 +104,7 @@ class Scorer:
         """
         payload = json.loads(path.read_bytes())
         return cls(
-            contract=contract,
+            vocabulary=vocabulary.Vocabulary(names=tuple(payload['vocabulary'])),
             hard=declarray.DeclareModel.load(hard),
             soft=declarray.DeclareModel.load(soft),
             kernel=signature.SignatureKernel.from_dict(payload['signature_kernel']),
@@ -126,9 +123,9 @@ class Scorer:
     def score(self, log: data.Log, forecasts: Sequence[data.Forecast]) -> pd.DataFrame:
         """Score a batch of forecasts against the observed suffixes of their prefixes.
 
-        The forecasts must honor the contract, which `Contract.require_forecasts` checked once
-        when they were sampled. Observed activities outside the vocabulary, unseen in train, are
-        scored as `UNK`.
+        The forecasts must have passed the checks of `pseval.model.forecast_batches` when they
+        were sampled. Activities outside the vocabulary, unseen in train, are scored as `UNK`,
+        whether a prefix, an observed suffix, or a sample holds them.
 
         Args:
             log: The split the prefixes were taken from.
@@ -143,7 +140,7 @@ class Scorer:
             hard_checker=self.hard_checker,
             soft_checker=self.soft_checker,
             kernel=self.kernel,
-            axes=self.contract.axes,
+            axes=self.vocabulary.axes,
         )
         return pd.DataFrame(
             [catalog.score_prefix(inputs) for inputs in batch],
@@ -152,15 +149,22 @@ class Scorer:
         )
 
     def _pairing(self, log: data.Log, forecast: data.Forecast) -> inputs_lib.Pairing:
-        """Join one forecast with its prefix's activities and observed suffix from `log`."""
-        observed = log.suffix(forecast.prefix)
+        """Join one forecast with its prefix and observed suffix from `log`, all in vocabulary."""
         return inputs_lib.Pairing(
-            prefix_activities=self.contract.known(log.prefix_activities(forecast.prefix)),
-            forecast=forecast,
-            observed=data.Suffix(
-                activities=self.contract.known(observed.activities),
-                inter_event_minutes=observed.inter_event_minutes,
+            prefix_activities=self.vocabulary.known(log.prefix_activities(forecast.prefix)),
+            forecast=data.Forecast(
+                prefix=forecast.prefix,
+                samples=tuple(self._known(sample) for sample in forecast),
             ),
+            observed=self._known(log.suffix(forecast.prefix)),
+        )
+
+    def _known(self, suffix: data.Suffix) -> data.Suffix:
+        """The suffix with its activities outside the vocabulary as `UNK`."""
+        return data.Suffix(
+            activities=self.vocabulary.known(suffix.activities),
+            inter_event_minutes=suffix.inter_event_minutes,
+            truncated=suffix.truncated,
         )
 
 

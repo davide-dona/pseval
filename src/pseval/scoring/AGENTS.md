@@ -36,4 +36,4 @@ to the numbers a paper reports. It also scores validation prefixes in memory for
 - `validate` reads only the validation split. Selection never touches test prefixes. Its
   `max_prefixes` subset is chosen from `seed`, so every model selected with one seed reads the
   same prefixes, and it samples them through `model.forecast_batches`, as `generate` does, which
-  checks each batch against the contract before it is scored.
+  checks each batch before it is scored.

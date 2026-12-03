@@ -4,11 +4,12 @@ import numpy as np
 import pandas as pd
 
 from pseval import data
-from pseval.preprocessing import filters, specs
+from pseval.benchmark import spec as spec_lib
+from pseval.preprocessing import filters
 from pseval.preprocessing import split as split_lib
 
 
-def read_original(spec: specs.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
+def read_original(spec: spec_lib.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
     """Read an original log, renaming its structural columns to the canonical ones.
 
     Returns:
@@ -32,7 +33,7 @@ def read_original(spec: specs.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
     return log
 
 
-def length_cutoff(spec: specs.DatasetSpec, log: pd.DataFrame) -> int:
+def length_cutoff(spec: spec_lib.DatasetSpec, log: pd.DataFrame) -> int:
     """The case length above which a case is dropped, also the most events a sample may hold.
 
     Args:
@@ -46,7 +47,7 @@ def length_cutoff(spec: specs.DatasetSpec, log: pd.DataFrame) -> int:
 
 
 def split_log(
-    spec: specs.DatasetSpec, log: pd.DataFrame, *, max_length: int
+    spec: spec_lib.DatasetSpec, log: pd.DataFrame, *, max_length: int
 ) -> split_lib.OutOfTimeSplit:
     """Filter, sort, and split an original log.
 

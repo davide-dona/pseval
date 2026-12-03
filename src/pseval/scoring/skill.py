@@ -1,7 +1,7 @@
 import pandas as pd
 
-from pseval import benchmark as benchmark_lib
 from pseval import record as record_lib
+from pseval.benchmark import benchmark as benchmark_lib
 from pseval.metrics import catalog
 from pseval.scoring import store as scoring_store
 from pseval.scoring import summary as summary_lib

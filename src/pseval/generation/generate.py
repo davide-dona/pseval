@@ -3,9 +3,9 @@ import pathlib
 
 import tqdm
 
-from pseval import benchmark as benchmark_lib
 from pseval import model as model_lib
 from pseval import record as record_lib
+from pseval.benchmark import benchmark as benchmark_lib
 from pseval.generation import store as generation_store
 
 
@@ -34,8 +34,9 @@ def generate(
         pathlib.Path: `path`.
 
     Raises:
-        ValueError: If the forecasts break the benchmark's contract, which also asks for at least
-            two samples per prefix. Any earlier file at `path` is left as it was.
+        ValueError: If `num_samples` is below two, or if a forecast fails the checks of
+            `pseval.model.forecast_batches`, such as the benchmark's length cap. Any earlier file
+            at `path` is left as it was.
     """
     test = benchmark_lib.read_test_set(benchmark)
     prefixes = test.prefixes()
@@ -49,7 +50,7 @@ def generate(
         log=test.log,
         prefixes=prefixes,
         num_samples=num_samples,
-        contract=benchmark.contract,
+        max_suffix_length=benchmark.max_suffix_length,
         seed=seed,
         batch_size=batch_size,
     )

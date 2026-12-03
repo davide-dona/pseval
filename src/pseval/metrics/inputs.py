@@ -20,7 +20,8 @@ class Pairing:
     Attributes:
         prefix_activities: The activity names of the prefix, those outside the vocabulary as
             `UNK`.
-        forecast: The prefix and the model's samples for it.
+        forecast: The prefix and the model's samples for it, their activities outside the
+            vocabulary as `UNK`.
         observed: The observed suffix, its activities outside the vocabulary as `UNK`.
     """
 

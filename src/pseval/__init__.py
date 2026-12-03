@@ -1,5 +1,4 @@
-from pseval.benchmark import Benchmark, load_benchmark
-from pseval.contract import Contract
+from pseval.benchmark.benchmark import Benchmark, load_benchmark
 from pseval.data import Forecast, Log, Prefix, PrefixBatch, Suffix
 from pseval.generation.generate import generate
 from pseval.generation.store import GenerationsReader
@@ -12,7 +11,6 @@ from pseval.scoring.validation import validate
 
 __all__ = [
     'Benchmark',
-    'Contract',
     'Forecast',
     'GenerationsReader',
     'Log',

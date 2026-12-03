@@ -8,7 +8,8 @@ uv add git+https://github.com/davide-dona/pseval@v1.0.0
 
 Train your model on `benchmark.train` and `benchmark.validation` however you like, comparing
 candidates with `pseval.validate`. pseval only calls its `sample`, which must return one
-`pseval.Forecast` per prefix within `benchmark.contract`, then scores the test samples.
+`pseval.Forecast` per prefix, each sample at most `benchmark.max_suffix_length` events long, then
+scores the test samples. Activities unseen in train are scored as one unknown activity.
 
 ```python
 import pseval

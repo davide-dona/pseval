@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 
-from pseval import benchmark as benchmark_lib
 from pseval import model as model_lib
+from pseval.benchmark import benchmark as benchmark_lib
 from pseval.metrics import catalog
 from pseval.scoring import summary as summary_lib
 
@@ -33,8 +33,8 @@ def validate(
         and by length. Which one selects the model is its author's choice.
 
     Raises:
-        ValueError: If `max_prefixes` is below one, or if the forecasts break the benchmark's
-            contract, which also asks for at least two samples per prefix.
+        ValueError: If `max_prefixes` or `num_samples` is too small, or if a forecast fails the
+            checks of `pseval.model.forecast_batches`, such as the benchmark's length cap.
     """
     if max_prefixes is not None and max_prefixes < 1:
         raise ValueError('max_prefixes must be at least one')
@@ -51,7 +51,7 @@ def validate(
         log=log,
         prefixes=prefixes,
         num_samples=num_samples,
-        contract=benchmark.contract,
+        max_suffix_length=benchmark.max_suffix_length,
         seed=seed,
         batch_size=batch_size,
     ):

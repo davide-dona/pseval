@@ -3,7 +3,7 @@ import enum
 import hashlib
 import json
 import pathlib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Self
 
 import pyarrow as pa
@@ -26,6 +26,19 @@ def digest(path: pathlib.Path) -> str:
     """Return the SHA-256 of a file's bytes."""
     with path.open('rb') as file:
         return hashlib.file_digest(file, 'sha256').hexdigest()
+
+
+def digest_files(paths: Iterable[pathlib.Path]) -> str:
+    """Return the SHA-256 of several files' digests, each keyed by its file name.
+
+    Args:
+        paths: The files, their names distinct.
+
+    Returns:
+        str: The hex digest, independent of the order of `paths`.
+    """
+    digests = {path.name: digest(path) for path in paths}
+    return hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()
 
 
 @dataclasses.dataclass(frozen=True)

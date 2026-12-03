@@ -9,9 +9,9 @@ import pandas as pd
 import torch
 import tqdm
 
-from pseval import benchmark as benchmark_lib
 from pseval import data
 from pseval import record as record_lib
+from pseval.benchmark import benchmark as benchmark_lib
 from pseval.generation import store as generation_store
 from pseval.metrics import scorer as scorer_lib
 from pseval.scoring import store as scoring_store
