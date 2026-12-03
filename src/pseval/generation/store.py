@@ -105,7 +105,7 @@ class GenerationsWriter(artifact.ArtifactWriter):
             values=pa.StructArray.from_arrays(arrays=sample_columns, fields=list(sample_type)),
             type=samples_type,
         )
-        columns = artifact.encode_prefixes([forecast.prefix for forecast in forecasts])
+        columns = artifact.encode_prefix_refs([forecast.prefix_ref for forecast in forecasts])
         return pa.Table.from_pydict(mapping=columns | {'samples': samples}, schema=SCHEMA)
 
 
@@ -172,15 +172,15 @@ class GenerationsReader(artifact.ArtifactReader):
         # names and the times, which are written with one set of offsets.
         event_offsets = names.offsets.to_numpy().astype(np.int64)
         forecasts = []
-        for prefix, (first, last) in zip(
-            artifact.decode_prefixes(table),
+        for prefix_ref, (first, last) in zip(
+            artifact.decode_prefix_refs(table),
             itertools.pairwise(structs.offsets.to_numpy().tolist()),
             strict=True,
         ):
             start, stop = event_offsets[first], event_offsets[last]
             forecasts.append(
                 forecast_lib.Forecast(
-                    prefix=prefix,
+                    prefix_ref=prefix_ref,
                     activities=activities[start:stop],
                     inter_event_minutes=minutes[start:stop],
                     offsets=event_offsets[first : last + 1] - start,

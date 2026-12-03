@@ -54,7 +54,7 @@ def _init_worker(
 class _ScoredBlock:
     """The scores of one block of a generations file."""
 
-    prefixes: list[log_lib.Prefix]
+    prefix_refs: list[log_lib.PrefixRef]
     # [prefixes] The length of each prefix's observed suffix.
     suffix_lengths: np.ndarray
     # One row per prefix, one column per metric.
@@ -64,11 +64,13 @@ class _ScoredBlock:
 def _score_block(index: int) -> _ScoredBlock:
     """Score one block of the generations file, one scores row per prefix."""
     test, forecasts = _worker.test, _worker.generations.read_block(index)
-    prefixes = [forecast.prefix for forecast in forecasts]
+    prefix_refs = [forecast.prefix_ref for forecast in forecasts]
     return _ScoredBlock(
-        prefixes=prefixes,
+        prefix_refs=prefix_refs,
         suffix_lengths=np.fromiter(
-            (test.suffix_length(prefix) for prefix in prefixes), np.int64, len(prefixes)
+            (test.suffix_length(prefix_ref) for prefix_ref in prefix_refs),
+            np.int64,
+            len(prefix_refs),
         ),
         metrics=_worker.scorer.score(log=test, forecasts=forecasts),
     )
@@ -130,9 +132,9 @@ def score(
     ):
         for block in executor.map(_score_block, range(num_blocks)):
             writer.write(
-                prefixes=block.prefixes,
+                prefix_refs=block.prefix_refs,
                 suffix_lengths=block.suffix_lengths,
                 metrics=block.metrics,
             )
-            progress.update(len(block.prefixes))
+            progress.update(len(block.prefix_refs))
     return path

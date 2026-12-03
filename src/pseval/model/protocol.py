@@ -21,7 +21,7 @@ class SuffixModel(Protocol):
             num_samples: Samples per prefix.
 
         Returns:
-            list[forecast_lib.Forecast]: Forecast `i` answers `prefixes.prefixes[i]`,
+            list[forecast_lib.Forecast]: Forecast `i` answers `prefixes.prefix_refs[i]`,
             with `num_samples` suffixes.
         """
         ...

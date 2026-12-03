@@ -40,11 +40,11 @@ def generate(
     provenance = provenance_lib.Provenance(model=model_name, benchmark=benchmark.digest)
     
     test = benchmark_lib.read_test_set(benchmark)
-    prefixes = test.prefixes()
+    prefix_refs = test.prefix_refs()
     batches = sampling.forecast_batches(
         model=model,
         log=test.log,
-        prefixes=prefixes,
+        prefix_refs=prefix_refs,
         num_samples=num_samples,
         max_suffix_length=benchmark.max_suffix_length,
         batch_size=batch_size,
@@ -53,7 +53,7 @@ def generate(
     with generation_store.GenerationsWriter(path=path, provenance=provenance) as writer:
         for batch in tqdm.tqdm(
             batches,
-            total=math.ceil(len(prefixes) / batch_size),
+            total=math.ceil(len(prefix_refs) / batch_size),
             desc='Generating',
             unit='batch',
         ):

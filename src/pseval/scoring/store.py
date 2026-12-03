@@ -44,7 +44,7 @@ class ScoresWriter(artifact.ArtifactWriter):
 
     def write(
         self,
-        prefixes: Sequence[log_lib.Prefix],
+        prefix_refs: Sequence[log_lib.PrefixRef],
         suffix_lengths: np.ndarray,
         metrics: pd.DataFrame,
     ) -> None:
@@ -53,12 +53,12 @@ class ScoresWriter(artifact.ArtifactWriter):
         A block is written once at least `_BLOCK_ROWS` rows are buffered.
 
         Args:
-            prefixes: The scored prefixes.
+            prefix_refs: The scored prefixes.
             suffix_lengths: `[prefixes]` the length of each prefix's observed suffix.
             metrics: One row per prefix, one column per `METRIC_NAMES` entry.
         """
         keys = pd.DataFrame(
-            artifact.encode_prefixes(prefixes) | {'suffix_length': np.asarray(suffix_lengths)}
+            artifact.encode_prefix_refs(prefix_refs) | {'suffix_length': np.asarray(suffix_lengths)}
         )
         self._buffered.append(pd.concat([keys, metrics.reset_index(drop=True)], axis=1))
         if sum(map(len, self._buffered)) >= self._BLOCK_ROWS:

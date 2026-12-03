@@ -151,18 +151,20 @@ class Scorer:
 
     def _pairing(self, log: log_lib.Log, forecast: forecast_lib.Forecast) -> inputs_lib.Pairing:
         """Join one forecast with its prefix and observed suffix from `log`, all in codes."""
-        prefix = log.prefix_activities(forecast.prefix)
-        observed = log.suffix_activities(forecast.prefix)
+        prefix_activities = log.prefix_activities(forecast.prefix_ref)
+        observed = log.suffix_activities(forecast.prefix_ref)
         # One lookup codes the prefix, the samples, and the observed suffix, in that order.
-        codes = self.vocabulary.encode(np.concatenate([prefix, forecast.activities, observed]))
+        codes = self.vocabulary.encode(
+            np.concatenate([prefix_activities, forecast.activities, observed])
+        )
         return inputs_lib.Pairing(
-            prefix=forecast.prefix,
-            prefix_codes=codes[: len(prefix)],
-            codes=codes[len(prefix) :],
+            prefix_ref=forecast.prefix_ref,
+            prefix_codes=codes[: len(prefix_activities)],
+            codes=codes[len(prefix_activities) :],
             inter_event_minutes=np.concatenate(
                 [
                     forecast.inter_event_minutes,
-                    log.suffix_inter_event_minutes(forecast.prefix),
+                    log.suffix_inter_event_minutes(forecast.prefix_ref),
                 ]
             ),
             offsets=np.append(forecast.offsets, forecast.offsets[-1] + len(observed)),
@@ -191,7 +193,9 @@ def _fit_kernel(train: log_lib.Log, *, alphabet: int) -> signature.SignatureKern
     so its inter-event times are all measured from a real preceding event.
     """
     minutes = [
-        train.suffix_inter_event_minutes(log_lib.Prefix(case_id=log_lib.CaseId(case_id), length=1))
+        train.suffix_inter_event_minutes(
+            log_lib.PrefixRef(case_id=log_lib.CaseId(case_id), length=1)
+        )
         for case_id in train.case_ids()
     ]
     return signature.SignatureKernel.fit(minutes, alphabet=alphabet)

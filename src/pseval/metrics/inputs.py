@@ -24,7 +24,7 @@ class Pairing:
     outside the vocabulary is coded as `UNK`, on the prefix and on every suffix.
 
     Attributes:
-        prefix: The prefix the suffixes continue.
+        prefix_ref: The prefix the suffixes continue.
         prefix_codes: `[P]` int64 vocabulary code of each prefix activity.
         codes: `[E]` int64 vocabulary code of each event of every suffix, suffix after suffix.
         inter_event_minutes: `[E]` float64 minutes before each event, from the previous event of
@@ -33,7 +33,7 @@ class Pairing:
         truncated: `[K]` whether the model closed each sample at the length cap.
     """
 
-    prefix: log_lib.Prefix
+    prefix_ref: log_lib.PrefixRef
     prefix_codes: np.ndarray
     codes: np.ndarray
     inter_event_minutes: np.ndarray
@@ -119,7 +119,7 @@ class MetricInputs:
         return [
             cls(
                 pairing=pairing,
-                pit_noise=_pit_noise(pairing.prefix),
+                pit_noise=_pit_noise(pairing.prefix_ref),
                 signature_gram=gram,
                 activity_gram=activity_gram,
                 sample_full_conformance=conformance[:-1],
@@ -168,7 +168,7 @@ def _per_prefix(values: np.ndarray, pairings: Sequence[Pairing]) -> list[np.ndar
     return np.split(values, ragged.offsets(sizes)[1:-1])
 
 
-def _pit_noise(prefix: log_lib.Prefix) -> float:
+def _pit_noise(prefix_ref: log_lib.PrefixRef) -> float:
     """The uniform breaking one prefix's PIT ties, seeded by the prefix."""
-    seed = (PIT_SEED, zlib.crc32(prefix.case_id.encode()), prefix.length)
+    seed = (PIT_SEED, zlib.crc32(prefix_ref.case_id.encode()), prefix_ref.length)
     return float(np.random.default_rng(seed).random())

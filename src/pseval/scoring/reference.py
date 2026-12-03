@@ -47,12 +47,12 @@ class Unconditional(protocol.SuffixModel):
         rows, offsets = ragged.gather(starts=self._starts[chosen], stops=self._stops[chosen])
         activities, minutes = self._activities[rows], self._minutes[rows]
         forecasts = []
-        for index, prefix in enumerate(prefixes.prefixes):
+        for index, prefix_ref in enumerate(prefixes.prefix_refs):
             sample_offsets = offsets[index * num_samples : (index + 1) * num_samples + 1]
             start, stop = sample_offsets[0], sample_offsets[-1]
             forecasts.append(
                 forecast_lib.Forecast(
-                    prefix=prefix,
+                    prefix_ref=prefix_ref,
                     activities=activities[start:stop],
                     inter_event_minutes=minutes[start:stop],
                     offsets=sample_offsets - start,

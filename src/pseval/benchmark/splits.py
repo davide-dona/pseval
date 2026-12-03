@@ -84,10 +84,10 @@ class TestSet:
             shortest_prefix_lengths=shortest_lengths,
         )
 
-    def prefixes(self) -> list[log_lib.Prefix]:
+    def prefix_refs(self) -> list[log_lib.PrefixRef]:
         """Every scored test prefix, in log order, each case's from its shortest scored one.
 
         Returns:
-            list[log_lib.Prefix]: The prefixes a model is asked about and scored on.
+            list[log_lib.PrefixRef]: The prefixes a model is asked about and scored on.
         """
-        return self.log.prefixes(shortest_lengths=self.shortest_prefix_lengths)
+        return self.log.prefix_refs(shortest_lengths=self.shortest_prefix_lengths)

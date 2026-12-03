@@ -35,7 +35,7 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| The split a model reads, its structural columns, and its prefixes: `Log`, `Prefix`, `PrefixBatch` | `src/pseval/log.py` |
+| The split a model reads, its structural columns, and its prefixes: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
 | Model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
 | Dataset specs, the benchmark directory format, its digest, loading, and the test set | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | Log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |

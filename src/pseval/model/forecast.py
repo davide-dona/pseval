@@ -36,7 +36,7 @@ class Forecast:
     """A model's samples for one prefix, every sample's events stored one after another.
 
     Attributes:
-        prefix: The prefix the samples continue.
+        prefix_ref: The prefix the samples continue.
         activities: `[E]` the activity name of every event of every sample, sample after sample.
         inter_event_minutes: `[E]` float64 minutes before each event, from the previous event of
             its sample and, for a sample's first, from the last prefix event.
@@ -45,7 +45,7 @@ class Forecast:
             it. No sample is truncated when None.
     """
 
-    prefix: log_lib.Prefix
+    prefix_ref: log_lib.PrefixRef
     activities: np.ndarray
     inter_event_minutes: np.ndarray
     offsets: np.ndarray
@@ -78,14 +78,14 @@ class Forecast:
     @classmethod
     def from_suffixes(
         cls,
-        prefix: log_lib.Prefix,
+        prefix_ref: log_lib.PrefixRef,
         suffixes: Sequence[Suffix],
         truncated: Sequence[bool] | np.ndarray | None = None,
     ) -> Self:
         """Gather separately built samples into one forecast.
 
         Args:
-            prefix: The prefix the samples continue.
+            prefix_ref: The prefix the samples continue.
             suffixes: `[K]` the samples.
             truncated: `[K]` whether each sample was closed at the length cap, None for none.
 
@@ -94,7 +94,7 @@ class Forecast:
         """
         lengths = np.fromiter(map(len, suffixes), np.int64, len(suffixes))
         return cls(
-            prefix=prefix,
+            prefix_ref=prefix_ref,
             # The leading empty arrays keep the concatenation valid when there is no sample.
             activities=np.concatenate(
                 [np.zeros(0, object), *(suffix.activities for suffix in suffixes)]
@@ -109,7 +109,7 @@ class Forecast:
     @classmethod
     def from_padded(
         cls,
-        prefix: log_lib.Prefix,
+        prefix_ref: log_lib.PrefixRef,
         activities: np.ndarray,
         inter_event_minutes: np.ndarray,
         lengths: np.ndarray,
@@ -118,7 +118,7 @@ class Forecast:
         """Build a forecast from padded samples, as a batched sampler produces them.
 
         Args:
-            prefix: The prefix the samples continue.
+            prefix_ref: The prefix the samples continue.
             activities: `[K, L]` the activity names of each sample, row `k` holding sample `k`
                 in its first `lengths[k]` entries and padding after them.
             inter_event_minutes: `[K, L]` the minutes before each activity, padded likewise.
@@ -145,7 +145,7 @@ class Forecast:
         # [K, L] Whether each entry belongs to its sample, so row-major order keeps samples whole.
         kept = np.arange(activities.shape[1]) < lengths[:, None]
         return cls(
-            prefix=prefix,
+            prefix_ref=prefix_ref,
             activities=activities[kept],
             inter_event_minutes=inter_event_minutes[kept],
             offsets=ragged.offsets(lengths),

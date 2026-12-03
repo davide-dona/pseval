@@ -114,32 +114,32 @@ class ArtifactReader:
 PREFIX_FIELDS = [('case_id', pa.large_string()), ('prefix_length', pa.int64())]
 
 
-def encode_prefixes(prefixes: Sequence[log_lib.Prefix]) -> dict[str, list]:
-    """The `PREFIX_FIELDS` columns of rows answering `prefixes`, by column name.
+def encode_prefix_refs(prefix_refs: Sequence[log_lib.PrefixRef]) -> dict[str, list]:
+    """The `PREFIX_FIELDS` columns of rows answering `prefix_refs`, by column name.
 
     Args:
-        prefixes: One prefix per row.
+        prefix_refs: One prefix per row.
 
     Returns:
         dict[str, list]: Each column of `PREFIX_FIELDS` as a list of row values.
     """
     return {
-        'case_id': [prefix.case_id for prefix in prefixes],
-        'prefix_length': [prefix.length for prefix in prefixes],
+        'case_id': [prefix_ref.case_id for prefix_ref in prefix_refs],
+        'prefix_length': [prefix_ref.length for prefix_ref in prefix_refs],
     }
 
 
-def decode_prefixes(table: pa.Table) -> list[log_lib.Prefix]:
+def decode_prefix_refs(table: pa.Table) -> list[log_lib.PrefixRef]:
     """The prefix each row of `table` answers, read from its `PREFIX_FIELDS` columns.
 
     Args:
         table: Rows holding the `PREFIX_FIELDS` columns.
 
     Returns:
-        list[log_lib.Prefix]: One prefix per row, in row order.
+        list[log_lib.PrefixRef]: One prefix per row, in row order.
     """
     return [
-        log_lib.Prefix(case_id=log_lib.CaseId(case_id), length=length)
+        log_lib.PrefixRef(case_id=log_lib.CaseId(case_id), length=length)
         for case_id, length in zip(
             table.column('case_id').to_pylist(),
             table.column('prefix_length').to_pylist(),
