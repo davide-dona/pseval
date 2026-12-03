@@ -13,8 +13,8 @@ from pseval.scoring import reference, score
 
 def build(
     spec: spec_lib.DatasetSpec,
-    log_path: pathlib.Path,
-    root: pathlib.Path,
+    log_path: str | pathlib.Path,
+    root: str | pathlib.Path,
     *,
     workers: int | None = None,
 ) -> benchmark_lib.Benchmark:
@@ -34,6 +34,7 @@ def build(
         FileExistsError: If `root/<dataset>/` exists.
         ValueError: If the log is not the one `spec` names.
     """
+    log_path, root = pathlib.Path(log_path), pathlib.Path(root)
     if provenance_lib.digest(log_path) != spec.log_digest:
         raise ValueError(f'{log_path} is not the {spec.name} log')
 

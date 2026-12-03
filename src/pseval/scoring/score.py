@@ -75,10 +75,10 @@ def _score_block(index: int) -> _ScoredBlock:
 
 
 def score(
-    generations: pathlib.Path,
+    generations: str | pathlib.Path,
     benchmark: benchmark_lib.Benchmark,
+    path: str | pathlib.Path,
     *,
-    path: pathlib.Path | None = None,
     workers: int | None = None,
 ) -> pathlib.Path:
     """Score a generations file and write the scores file.
@@ -91,18 +91,17 @@ def score(
     Args:
         generations: The generations file, from `pseval.generate`.
         benchmark: The benchmark it was generated on.
-        path: Destination, `scores.parquet` beside the generations by default. An existing file
-            is replaced only once scoring succeeds.
+        path: Destination file. An existing file is replaced only once scoring succeeds.
         workers: Scoring processes, one per CPU up to `MAX_DEFAULT_WORKERS` when None.
 
     Returns:
-        The scores file.
+        pathlib.Path: `path`.
 
     Raises:
         ValueError: If the generations come from another benchmark. Any earlier file at `path` is
             left as it was.
     """
-    path = generations.with_name('scores.parquet') if path is None else path
+    generations, path = pathlib.Path(generations), pathlib.Path(path)
     with generation_store.GenerationsReader(generations) as file:
         file.provenance.require_benchmark_digest(benchmark.digest)
         model = file.provenance.model

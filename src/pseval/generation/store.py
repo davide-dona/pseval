@@ -10,9 +10,9 @@ from pseval import artifact, ragged
 from pseval import provenance as provenance_lib
 from pseval.model import forecast as forecast_lib
 
-# The generations file: one row per test prefix, its samples nested as a list of structs, each
-# holding one suffix's activity names, float64 inter-event minutes, and truncation flag. Observed
-# suffixes are not stored: scoring reads them from the benchmark.
+# The generations file: one row per test prefix; samples are nested as a list of structs, each
+# holding one suffix's activity names, float64 inter-event minutes, and truncation flag. 
+# Observed suffixes are not stored: scoring reads them from the benchmark.
 SCHEMA = pa.schema(
     [
         *artifact.PREFIX_FIELDS,
@@ -43,10 +43,7 @@ SCHEMA = pa.schema(
 
 class GenerationsWriter(artifact.ArtifactWriter):
     """A generations file, open for writing, one block per batch, its provenance naming the model
-    and the benchmark that produced the generations.
-
-    Used as a context manager, replacing the destination only once writing succeeds.
-    """
+    and the benchmark that produced the generations."""
 
     # The `pq.ParquetWriter` options of the generations file.
     _PARQUET_OPTIONS = {
@@ -78,8 +75,7 @@ class GenerationsWriter(artifact.ArtifactWriter):
 
     @staticmethod
     def _encode(forecasts: Sequence[forecast_lib.Forecast]) -> pa.Table:
-        """Turn a batch of forecasts, at least one, into generations file rows, one per forecast,
-        without visiting a sample in Python."""
+        """Turn a batch of forecasts into a generations file table"""
         activities = np.concatenate([forecast.activities for forecast in forecasts])
         minutes = np.concatenate([forecast.inter_event_minutes for forecast in forecasts])
         truncated = np.concatenate([forecast.truncated for forecast in forecasts])
@@ -120,7 +116,7 @@ class GenerationsReader(artifact.ArtifactReader):
     opens its own and decodes the blocks it scores.
     """
 
-    def __init__(self, path: pathlib.Path) -> None:
+    def __init__(self, path: str | pathlib.Path) -> None:
         """
         Args:
             path: The generations file.
@@ -128,7 +124,7 @@ class GenerationsReader(artifact.ArtifactReader):
         Raises:
             ValueError: If the file's columns are not `SCHEMA`, or it holds no pseval provenance.
         """
-        super().__init__(path=path, schema=SCHEMA)
+        super().__init__(path=pathlib.Path(path), schema=SCHEMA)
 
     @property
     def num_blocks(self) -> int:

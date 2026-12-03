@@ -90,7 +90,7 @@ class Scores:
     provenance: provenance_lib.Provenance
 
     @classmethod
-    def read(cls, path: pathlib.Path) -> Self:
+    def read(cls, path: str | pathlib.Path) -> Self:
         """Read a scores file written by `ScoresWriter`.
 
         Args:
@@ -102,7 +102,7 @@ class Scores:
         Raises:
             ValueError: If the file's columns are not `SCHEMA`, or it holds no pseval provenance.
         """
-        with artifact.ArtifactReader(path=path, schema=SCHEMA) as reader:
+        with artifact.ArtifactReader(path=pathlib.Path(path), schema=SCHEMA) as reader:
             return cls(frame=reader.read_table().to_pandas(), provenance=reader.provenance)
 
     def summary(self) -> summary_lib.Summary:

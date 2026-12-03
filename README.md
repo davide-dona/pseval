@@ -23,10 +23,10 @@ print(pseval.validate(model, benchmark).overall['signature_kernel_score'])
 generations = pseval.generate(
     model=model,
     benchmark=benchmark,
-    path=directory / 'generations.parquet',
+    path='generations.parquet',
     model_name='mine',
 )
-scores = pseval.Scores.read(pseval.score(generations=generations, benchmark=benchmark))
+scores = pseval.Scores.read(pseval.score(generations, benchmark, path='scores.parquet'))
 print(scores.summary().overall)
 print(pseval.skill(scores, benchmark).overall)
 ```

@@ -3,10 +3,6 @@ import math
 
 import numpy as np
 
-# A ragged array stores many runs of rows of varying length, one after another, in one flat array.
-# Its offsets give each run's bounds: run `i` of `values` is `values[offsets[i]:offsets[i + 1]]`,
-# so offsets are `[runs + 1]` int64, start at 0, never decrease, and end at `len(values)`.
-
 
 def offsets(lengths: np.ndarray) -> np.ndarray:
     """The offsets of runs with the given lengths.

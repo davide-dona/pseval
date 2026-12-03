@@ -16,6 +16,19 @@ No need to add retrocompatibility, benchmarks will be regenerated from scratch o
 - Use Python 3.13 typing, four-space indentation, single quotes, 100-character lines, and no
   comment on the first line of a file. Run `uv run ruff check .` and `uv run ruff format --check .`.
 
+## Paths
+
+- pseval names the files inside a benchmark directory, and nothing else: the caller chooses every
+  location. Never hardcode a root, a default output folder, or an environment variable.
+- Every destination path is a required argument with no default. The one optional location is
+  `load_benchmark(root=None)`, which means download from the Hugging Face Hub.
+- A public entry point (exported from `pseval` or `pseval.preprocessing`) takes
+  `str | pathlib.Path` and converts it once at its top with `pathlib.Path(...)`. Internal functions
+  take `pathlib.Path` only.
+- Name a path argument after what it points at: `path` for the one file a function reads or
+  writes, `root` for a directory holding benchmarks, and a specific noun such as `generations` or
+  `log_path` when a function takes several.
+
 ## Task Routing
 
 Read the most specific guide before changing files in its scope.

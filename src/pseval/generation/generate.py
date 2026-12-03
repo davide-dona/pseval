@@ -12,7 +12,7 @@ from pseval.model import protocol, sampling
 def generate(
     model: protocol.SuffixModel,
     benchmark: benchmark_lib.Benchmark,
-    path: pathlib.Path,
+    path: str | pathlib.Path,
     *,
     model_name: str,
     num_samples: int = 100,
@@ -36,9 +36,11 @@ def generate(
             `pseval.model.sampling.forecast_batches`, such as the benchmark's length cap. Any
             earlier file at `path` is left as it was.
     """
+    path = pathlib.Path(path)
+    provenance = provenance_lib.Provenance(model=model_name, benchmark=benchmark.digest)
+    
     test = benchmark_lib.read_test_set(benchmark)
     prefixes = test.prefixes()
-    provenance = provenance_lib.Provenance(model=model_name, benchmark=benchmark.digest)
     batches = sampling.forecast_batches(
         model=model,
         log=test.log,
@@ -47,6 +49,7 @@ def generate(
         max_suffix_length=benchmark.max_suffix_length,
         batch_size=batch_size,
     )
+    
     with generation_store.GenerationsWriter(path=path, provenance=provenance) as writer:
         for batch in tqdm.tqdm(
             batches,

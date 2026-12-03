@@ -1,6 +1,5 @@
 import dataclasses
 import functools
-import math
 from collections.abc import Iterator, Sequence
 from typing import Self
 
@@ -24,30 +23,17 @@ class Suffix:
     inter_event_minutes: np.ndarray
 
     def __post_init__(self) -> None:
-        activities = _activity_names(self.activities)
-        minutes = np.asarray(self.inter_event_minutes, dtype=np.float64)
-        if minutes.shape != activities.shape:
-            raise ValueError('A suffix needs one inter-event time per activity')
+        activities, minutes = _events(self.activities, self.inter_event_minutes)
         object.__setattr__(self, 'activities', activities)
         object.__setattr__(self, 'inter_event_minutes', minutes)
 
     def __len__(self) -> int:
         return len(self.activities)
 
-    @property
-    def remaining_time_minutes(self) -> float:
-        """Minutes from the last prefix event to the end of the case, the times summed exactly."""
-        return math.fsum(self.inter_event_minutes.tolist())
-
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Forecast:
     """A model's samples for one prefix, every sample's events stored one after another.
-
-    Sample `k` is events `offsets[k]:offsets[k + 1]` of `activities` and `inter_event_minutes`.
-    Build a forecast from separate suffixes with `from_suffixes`, or from padded arrays with
-    `from_padded`. The arrays may be given as any sequences; they are stored as an object array
-    of names, float64 times, int64 offsets, and bool flags.
 
     Attributes:
         prefix: The prefix the samples continue.
@@ -66,11 +52,8 @@ class Forecast:
     truncated: np.ndarray | None = None
 
     def __post_init__(self) -> None:
-        activities = _activity_names(self.activities)
-        minutes = np.asarray(self.inter_event_minutes, dtype=np.float64)
+        activities, minutes = _events(self.activities, self.inter_event_minutes)
         offsets = np.asarray(self.offsets, dtype=np.int64)
-        if minutes.shape != activities.shape:
-            raise ValueError('A forecast needs one inter-event time per activity')
         if (
             offsets.ndim != 1
             or len(offsets) == 0
@@ -191,25 +174,27 @@ class Forecast:
         """`[K]` how many events each sample holds."""
         return np.diff(self.offsets)
 
-    @property
-    def remaining_time_minutes(self) -> np.ndarray:
-        """`[K]` each sample's inter-event minutes, summed exactly."""
-        return ragged.exact_sums(values=self.inter_event_minutes, offsets=self.offsets)
 
-
-def _activity_names(activities: Sequence[str] | np.ndarray) -> np.ndarray:
-    """Store activity names as an object array of Python strings.
+def _events(
+    activities: Sequence[str] | np.ndarray, inter_event_minutes: Sequence[float] | np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Store a run of events as an object array of names and float64 times.
 
     Args:
-        activities: `[N]` the names, as any sequence or array of strings.
+        activities: `[N]` the activity names, as any sequence or array of strings.
+        inter_event_minutes: `[N]` the minutes before each activity, as any sequence or array.
 
     Returns:
-        np.ndarray: `[N]` the names, as an object array.
+        tuple[np.ndarray, np.ndarray]: `(activities, inter_event_minutes)`: the `[N]` names as an
+        object array and the `[N]` float64 times.
 
     Raises:
-        ValueError: If the names do not form one dimension.
+        ValueError: If the names do not form one dimension or the times do not match them.
     """
     names = np.asarray(activities, dtype=object)
     if names.ndim != 1:
         raise ValueError('Activity names form one dimension')
-    return names
+    minutes = np.asarray(inter_event_minutes, dtype=np.float64)
+    if minutes.shape != names.shape:
+        raise ValueError('Events need one inter-event time per activity')
+    return names, minutes
