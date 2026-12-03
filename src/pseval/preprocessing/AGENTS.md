@@ -17,7 +17,7 @@ The benchmark directory format, `DatasetSpec`, the digest, loading, and `TestSet
 
 ## Contracts
 
-- `build` refuses an original log whose hash differs from its spec's `original_sha256`.
+- `build` refuses a log whose hash differs from its spec's `log_digest`.
 - `split_log` fixes the order: outlier percentiles of duration and length on the log as read,
   then the late-start filter on what they leave, then sorting, inter-event minutes, and the
   split. Reordering these steps changes which cases survive.

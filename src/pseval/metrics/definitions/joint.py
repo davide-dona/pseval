@@ -11,6 +11,6 @@ def joint(inputs: inputs_lib.MetricInputs) -> dict[str, float]:
 
 FAMILY = metric_lib.MetricFamily(
     name='joint',
-    metrics=(metric_lib.Metric(name='signature_kernel_score', proper=True),),
+    metrics=(metric_lib.Metric(name=metric_lib.MetricName('signature_kernel_score'), proper=True),),
     compute=joint,
 )

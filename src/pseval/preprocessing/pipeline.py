@@ -3,7 +3,6 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from pseval import data
 from pseval.benchmark import spec as spec_lib
 from pseval.preprocessing import filters
 from pseval.preprocessing import split as split_lib
@@ -12,24 +11,35 @@ from pseval.preprocessing import split as split_lib
 def read_original(spec: spec_lib.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
     """Read an original log, renaming its structural columns to the canonical ones.
 
+    Args:
+        spec: The dataset's spec, naming the original log's structural columns.
+        path: The original log, a CSV file.
+
     Returns:
         The log as read, one row per event. The case and text columns are text, the other
         columns as pandas infers them, and the timestamp parsed.
+
+    Raises:
+        ValueError: If a column other than the spec's structural ones already holds a canonical
+            name, which the renaming would duplicate.
     """
     log = pd.read_csv(
         path,
         sep=spec.separator,
         dtype=dict.fromkeys([spec.case_column, *spec.text_columns], str),
     )
-    log = log.rename(
-        columns={
-            spec.case_column: data.CASE_KEY,
-            spec.activity_column: data.ACTIVITY_KEY,
-            spec.resource_column: data.RESOURCE_KEY,
-            spec.timestamp_column: data.TIMESTAMP_KEY,
-        }
-    )
-    log[data.TIMESTAMP_KEY] = pd.to_datetime(log[data.TIMESTAMP_KEY], format='mixed')
+    renaming = {
+        spec.case_column: 'case_id',
+        spec.activity_column: 'activity',
+        spec.resource_column: 'resource',
+        spec.timestamp_column: 'timestamp',
+    }
+    canonical = {*renaming.values(), 'inter_event_minutes'}
+    clashing = sorted(canonical.intersection(log.columns.difference(list(renaming))))
+    if clashing:
+        raise ValueError(f'The original log already has the canonical columns {clashing}')
+    log = log.rename(columns=renaming)
+    log['timestamp'] = pd.to_datetime(log['timestamp'], format='mixed')
     return log
 
 

@@ -1,59 +1,21 @@
 from collections.abc import Iterator, Sequence
-from typing import Protocol, runtime_checkable
 
 import numpy as np
 
-from pseval import data
-
-
-@runtime_checkable
-class SuffixModel(Protocol):
-    """A model that can sample suffixes for a batch of observed prefixes."""
-
-    def sample(
-        self, prefixes: data.PrefixBatch, num_samples: int, *, seed: int
-    ) -> list[data.Forecast]:
-        """Sample suffixes for a batch of observed prefixes.
-
-        Args:
-            prefixes: The observed prefixes.
-            num_samples: Samples per prefix.
-            seed: Seed of the batch's samples.
-
-        Returns:
-            list[data.Forecast]: Forecast `i` answers `prefixes.prefixes[i]`,
-            with `num_samples` suffixes.
-        """
-        ...
-
-
-def _batch_seed(seed: int, batch: int) -> int:
-    """The seed handed to `sample` for one batch, derived from the run's seed.
-
-    `sample` is stateless, so every call needs its own seed: reusing the run's seed would give
-    every batch the same random stream. Hashing the pair keeps batch streams independent within a
-    run and across runs, where `seed + batch` would let neighboring run seeds share batches.
-
-    Args:
-        seed: The run's seed.
-        batch: The batch index.
-
-    Returns:
-        int: A 32-bit seed, usable by numpy, torch, or jax.
-    """
-    return int(np.random.SeedSequence((seed, batch)).generate_state(1)[0])
+from pseval import log as log_lib
+from pseval.model import forecast as forecast_lib
+from pseval.model import protocol
 
 
 def forecast_batches(
-    model: SuffixModel,
-    log: data.Log,
-    prefixes: Sequence[data.Prefix],
+    model: protocol.SuffixModel,
+    log: log_lib.Log,
+    prefixes: Sequence[log_lib.Prefix],
     num_samples: int,
     *,
     max_suffix_length: int,
-    seed: int,
     batch_size: int,
-) -> Iterator[list[data.Forecast]]:
+) -> Iterator[list[forecast_lib.Forecast]]:
     """Sample a model's forecasts for prefixes of a log, one batch at a time.
 
     The prefixes are sorted by length and cut into batches of `batch_size`.
@@ -65,11 +27,10 @@ def forecast_batches(
         prefixes: The prefixes to forecast.
         num_samples: Samples per prefix, at least two.
         max_suffix_length: The most events a sample may hold.
-        seed: Seed every batch seed is derived from.
         batch_size: Prefixes per `sample` call.
 
     Yields:
-        list[data.Forecast]: Each batch's forecasts, in batch order.
+        list[forecast_lib.Forecast]: Each batch's forecasts, in batch order.
 
     Raises:
         ValueError: On `num_samples` below two, a forecast count or order other than the batch's
@@ -79,12 +40,12 @@ def forecast_batches(
     # Every metric compares samples with each other, so it needs at least two.
     if num_samples < 2:
         raise ValueError('Every metric needs at least two samples per prefix')
+    # Sort the prefixes by length so that the model can batch them efficiently.
     ordered = sorted(prefixes, key=lambda prefix: prefix.length)
-    for batch, start in enumerate(range(0, len(ordered), batch_size)):
+    for start in range(0, len(ordered), batch_size):
         batch_prefixes = ordered[start : start + batch_size]
-        forecasts = model.sample(
-            log.batch(batch_prefixes), num_samples, seed=_batch_seed(seed=seed, batch=batch)
-        )
+        # Sample the batch
+        forecasts = model.sample(log.batch(batch_prefixes), num_samples)
         # Check that the model answered each prefix
         if len(forecasts) != len(batch_prefixes):
             raise ValueError(f'{len(forecasts)} forecasts answer {len(batch_prefixes)} prefixes')
@@ -100,7 +61,11 @@ def forecast_batches(
 
 
 def _check_forecast(
-    prefix: data.Prefix, forecast: data.Forecast, *, num_samples: int, max_suffix_length: int
+    prefix: log_lib.Prefix,
+    forecast: forecast_lib.Forecast,
+    *,
+    num_samples: int,
+    max_suffix_length: int,
 ) -> None:
     """Check that one forecast answers `prefix` with well-formed samples.
 
@@ -120,6 +85,6 @@ def _check_forecast(
         raise ValueError(f'{prefix} has {len(forecast)} samples instead of {num_samples}')
     if forecast.lengths.max() > max_suffix_length:
         raise ValueError(f'{prefix} has a sample longer than the cap of {max_suffix_length}')
-    minutes = np.concatenate([np.zeros(0), *(sample.inter_event_minutes for sample in forecast)])
+    minutes = forecast.inter_event_minutes
     if not np.isfinite(minutes).all() or (minutes < 0).any():
         raise ValueError(f'{prefix} has a negative or non-finite sample time')

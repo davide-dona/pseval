@@ -1,20 +1,25 @@
 import dataclasses
 import json
 import pathlib
-from typing import Self
+from typing import NewType, Self
+
+from pseval import provenance as provenance_lib
+
+# The name of a benchmark's dataset, which also names its directory.
+DatasetName = NewType('DatasetName', str)
 
 
 @dataclasses.dataclass(frozen=True)
 class DatasetSpec:
-    """How one benchmark is built from its original log."""
+    """How one benchmark is built from its log."""
 
-    name: str
+    name: DatasetName
     case_column: str
     activity_column: str
     resource_column: str
     timestamp_column: str
     separator: str
-    original_sha256: str
+    log_digest: provenance_lib.Digest
     text_columns: tuple[str, ...] = ()
     validation_fraction: float = 0.15
     test_fraction: float = 0.2
@@ -43,4 +48,11 @@ class DatasetSpec:
             TypeError: If the JSON misses a required field or names an unknown one.
         """
         fields = json.loads(path.read_text())
-        return cls(**fields | {'text_columns': tuple(fields.get('text_columns', ()))})
+        return cls(
+            **fields
+            | {
+                'name': DatasetName(fields['name']),
+                'log_digest': provenance_lib.Digest(fields['log_digest']),
+                'text_columns': tuple(fields.get('text_columns', ())),
+            }
+        )

@@ -9,7 +9,9 @@ uv add git+https://github.com/davide-dona/pseval@v1.0.0
 Train your model on `benchmark.train` and `benchmark.validation` however you like, comparing
 candidates with `pseval.validate`. pseval only calls its `sample`, which must return one
 `pseval.Forecast` per prefix, each sample at most `benchmark.max_suffix_length` events long, then
-scores the test samples. Activities unseen in train are scored as one unknown activity.
+scores the test samples. Activities unseen in train are scored as one unknown activity. Build a
+forecast with `pseval.Forecast.from_suffixes` from separate `pseval.Suffix` samples, or with
+`pseval.Forecast.from_padded` from `[K, L]` padded activity names and inter-event minutes.
 
 ```python
 import pseval

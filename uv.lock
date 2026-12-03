@@ -132,9 +132,18 @@ nvtx = [
 [[package]]
 name = "declarray"
 version = "0.1.0"
-source = { git = "https://github.com/davide-dona/declarray?rev=b4d88d7601827835993042a210bc41e9d0f105ac#b4d88d7601827835993042a210bc41e9d0f105ac" }
+source = { editable = "../declarray" }
 dependencies = [
     { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=2.0" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.1.1" },
+    { name = "ruff", specifier = ">=0.16.1" },
 ]
 
 [[package]]
@@ -741,7 +750,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "declarray", git = "https://github.com/davide-dona/declarray?rev=b4d88d7601827835993042a210bc41e9d0f105ac" },
+    { name = "declarray", editable = "../declarray" },
     { name = "huggingface-hub", specifier = ">=1.27.0" },
     { name = "numpy", specifier = ">=2.5.1" },
     { name = "pandas", specifier = ">=3.0.5" },

@@ -1,12 +1,13 @@
 import dataclasses
-from collections.abc import Mapping, Sequence
+import itertools
+from collections.abc import Sequence
 from typing import Self
 
 import numpy as np
 import pysiglib
 import torch
 
-from pseval import data
+from pseval import ragged
 
 # Factor applied to every path, so an activity step has length 1/2. Scaling a path by `s` scales
 # signature level `m` by `s**m`, so it sets which levels dominate the kernel: at 1/2, swapping two
@@ -22,6 +23,22 @@ CHUNK_CELLS = 1 << 26
 
 # The current CUDA device, where kernels are solved.
 _DEVICE = torch.device('cuda')
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class Paths:
+    """Suffixes embedded as paths, each distinct suffix embedded once.
+
+    Attributes:
+        points: `[N, 1 + alphabet]` float64 points of every distinct path, one path after another.
+        offsets: `[D + 1]` int64 point where each distinct path starts, then the past-the-end
+            point.
+        index: `[S]` int64 distinct path of each embedded suffix, in the order embedded.
+    """
+
+    points: np.ndarray
+    offsets: np.ndarray
+    index: np.ndarray
 
 
 @dataclasses.dataclass(frozen=True)
@@ -63,69 +80,113 @@ class SignatureKernel:
         """The calibration as stored in a benchmark."""
         return {'time_scale': self.time_scale, 'alphabet': self.alphabet}
 
-    def embed(self, suffix: data.Suffix, *, axes: Mapping[str, int]) -> np.ndarray:
-        """Embed one suffix as path points, each activity on its axis in `axes`.
-
-        Returns:
-            Points shaped `[2L + 1, 1 + alphabet]`, float64.
-        """
-        return embed(
-            np.fromiter(map(axes.__getitem__, suffix.activities), np.int64, len(suffix)),
-            suffix.inter_event_minutes,
-            time_scale=self.time_scale,
-            alphabet=self.alphabet,
-        )
-
-    def embed_activities(self, suffix: data.Suffix, *, axes: Mapping[str, int]) -> np.ndarray:
-        """Embed the activities of one suffix as path points, each activity on its axis in `axes`.
-
-        Returns:
-            Points shaped `[L + 1, 1 + alphabet]`, float64.
-        """
-        return embed_activities(
-            np.fromiter(map(axes.__getitem__, suffix.activities), np.int64, len(suffix)),
-            alphabet=self.alphabet,
-        )
-
-    def grams(self, groups: Sequence[Sequence[np.ndarray]]) -> list[np.ndarray]:
-        """Return the normalized kernel matrix of each group of paths, solved in one batch.
-
-        Identical paths within a group are solved once.
+    def embed(self, codes: np.ndarray, minutes: np.ndarray, offsets: np.ndarray) -> Paths:
+        """Embed suffixes as paths of their times and activity counts.
 
         Args:
-            groups: Paths as `[N, 1 + alphabet]` points, all with the same width.
+            codes: `[E]` vocabulary code of each event of every suffix, each in `[0, alphabet)`.
+            minutes: `[E]` nonnegative minutes before each event.
+            offsets: `[S + 1]` event where each suffix starts, then the past-the-end event.
 
         Returns:
-            One symmetric `[P, P]` float64 matrix per group with a unit diagonal.
+            Paths: Each distinct suffix of `L` events as `[2L + 1, 1 + alphabet]` points scaled by
+            `PATH_SCALE`: the origin, then for each event its point after the time step and its
+            point after the activity step.
+        """
+        first, index = _distinct(offsets=offsets, columns=[codes, minutes])
+        rows, event_offsets = ragged.gather(starts=offsets[:-1][first], stops=offsets[1:][first])
+        codes, minutes, lengths = codes[rows], minutes[rows], np.diff(event_offsets)
+        suffix = ragged.ids(event_offsets)  # [E] the distinct suffix of each event
+        position = ragged.positions(event_offsets)  # [E] its position there
+        # Summed along padded rows, each suffix's times add up exactly as on their own.
+        steps = np.zeros((len(lengths), lengths.max(initial=0)))
+        steps[suffix, position] = np.log1p(minutes)
+        tau = self.time_scale * np.cumsum(steps, axis=1)[suffix, position]  # [E]
+        point_offsets = ragged.offsets(2 * lengths + 1)
+        time_rows = point_offsets[suffix] + 1 + 2 * position  # [E] point after each time step
+        # Column-major, so the counts accumulate along contiguous memory.
+        points = np.zeros((point_offsets[-1], 1 + self.alphabet), order='F')
+        points[time_rows, 0] = tau
+        points[time_rows + 1, 0] = tau
+        _accumulate_counts(
+            counts=points[:, 1:],
+            codes=codes,
+            rows=time_rows + 1,
+            paths=suffix,
+            offsets=point_offsets,
+        )
+        points *= PATH_SCALE
+        return Paths(points=points, offsets=point_offsets, index=index)
+
+    def embed_activities(self, codes: np.ndarray, offsets: np.ndarray) -> Paths:
+        """Embed suffixes as paths of their activity counts alone.
+
+        Args:
+            codes: `[E]` vocabulary code of each event of every suffix, each in `[0, alphabet)`.
+            offsets: `[S + 1]` event where each suffix starts, then the past-the-end event.
+
+        Returns:
+            Paths: Each distinct activity sequence of `L` events as `[L + 1, 1 + alphabet]`
+            points scaled by `PATH_SCALE`: the origin, then the point after each activity step,
+            all with a zero time coordinate.
+        """
+        first, index = _distinct(offsets=offsets, columns=[codes])
+        rows, event_offsets = ragged.gather(starts=offsets[:-1][first], stops=offsets[1:][first])
+        codes, lengths = codes[rows], np.diff(event_offsets)
+        suffix = ragged.ids(event_offsets)  # [E] the distinct suffix of each event
+        position = ragged.positions(event_offsets)  # [E] its position there
+        point_offsets = ragged.offsets(lengths + 1)
+        # Column-major, so the counts accumulate along contiguous memory.
+        points = np.zeros((point_offsets[-1], 1 + self.alphabet), order='F')
+        _accumulate_counts(
+            counts=points[:, 1:],
+            codes=codes,
+            rows=point_offsets[suffix] + 1 + position,
+            paths=suffix,
+            offsets=point_offsets,
+        )
+        points *= PATH_SCALE
+        return Paths(points=points, offsets=point_offsets, index=index)
+
+    def grams(self, embeddings: Sequence[Paths], groups: np.ndarray) -> list[list[np.ndarray]]:
+        """Return the normalized kernel matrix of each group of suffixes under every embedding,
+        solved in one batch.
+
+        Pairs within a group are solved once per distinct pair of paths.
+
+        Args:
+            embeddings: The same `S` suffixes, each embedding them its own way, as `embed` and
+                `embed_activities` do.
+            groups: `[G + 1]` suffix where each group starts, then the past-the-end suffix.
+
+        Returns:
+            list[list[np.ndarray]]: For each embedding, one symmetric `[P, P]` float64 matrix per
+            group of `P` suffixes, with a unit diagonal.
 
         Raises:
             OverflowError: If a kernel exceeds the float64 range, which takes a path whose waits
                 last many years each.
         """
-        paths: list[np.ndarray] = []
-        layouts: list[tuple[np.ndarray, int]] = []
+        # Every embedding's paths in one table, each embedding's after the previous one's.
+        path_counts = np.fromiter((len(e.offsets) - 1 for e in embeddings), np.int64)
+        path_bases = ragged.offsets(path_counts)[:-1]
         left: list[np.ndarray] = []
         right: list[np.ndarray] = []
-        for group in groups:
-            distinct: dict[bytes, int] = {}
-            index = np.fromiter(
-                (distinct.setdefault(points.tobytes(), i) for i, points in enumerate(group)),
-                dtype=np.int64,
-                count=len(group),
-            )
-            first = np.unique(index)
-            remap = np.zeros(len(group), dtype=np.int64)
-            remap[first] = np.arange(len(first))
-            start = len(paths)
-            paths.extend(group[i] for i in first)
-            rows, columns = np.triu_indices(len(first))
-            left.append(start + rows)
-            right.append(start + columns)
-            layouts.append((remap[index], len(first)))
+        layouts: list[tuple[np.ndarray, int]] = []
+        for embedding, base in zip(embeddings, path_bases, strict=True):
+            for start, stop in itertools.pairwise(groups.tolist()):
+                distinct, member_index = _first_occurrences(embedding.index[start:stop])
+                rows, columns = np.triu_indices(len(distinct))
+                left.append(base + distinct[rows])
+                right.append(base + distinct[columns])
+                layouts.append((member_index, len(distinct)))
         values = self._pairs(
-            paths,
-            np.concatenate([np.zeros(0, np.int64), *left]),
-            np.concatenate([np.zeros(0, np.int64), *right]),
+            points=np.concatenate([embedding.points for embedding in embeddings]),
+            offsets=ragged.offsets(
+                np.concatenate([np.diff(embedding.offsets) for embedding in embeddings])
+            ),
+            left=np.concatenate([np.zeros(0, np.int64), *left]),
+            right=np.concatenate([np.zeros(0, np.int64), *right]),
         )
         if not np.isfinite(values).all():
             raise OverflowError('The signature kernel exceeds the float64 range')
@@ -141,10 +202,11 @@ class SignatureKernel:
             normalized = full / np.outer(norms, norms)
             np.fill_diagonal(normalized, 1.0)
             grams.append(normalized[np.ix_(index, index)])
-        return grams
+        num_groups = len(groups) - 1
+        return [grams[i * num_groups : (i + 1) * num_groups] for i in range(len(embeddings))]
 
     def _pairs(
-        self, paths: Sequence[np.ndarray], left: np.ndarray, right: np.ndarray
+        self, points: np.ndarray, offsets: np.ndarray, left: np.ndarray, right: np.ndarray
     ) -> np.ndarray:
         """Return the unnormalized signature kernel of each pair of paths.
 
@@ -152,16 +214,16 @@ class SignatureKernel:
         last points, which adds zero increments and leaves the kernel unchanged.
 
         Args:
-            paths: Path points shaped `[N, 1 + alphabet]`, all with the same width.
-            left: `[P]` indices into `paths` of each pair's first path.
-            right: `[P]` indices into `paths` of each pair's second path.
+            points: `[N, 1 + alphabet]` points of every path, one path after another.
+            offsets: `[D + 1]` point where each path starts, then the past-the-end point.
+            left: `[P]` index of each pair's first path.
+            right: `[P]` index of each pair's second path.
 
         Returns:
             `[P]` float64 kernel values in pair order.
         """
-        sizes = np.fromiter(map(len, paths), np.int64, len(paths))
-        starts = np.cumsum(sizes) - sizes
-        points = torch.from_numpy(np.concatenate(paths)).to(_DEVICE, torch.float64)
+        sizes, starts = np.diff(offsets), offsets[:-1]
+        points = torch.from_numpy(points).to(_DEVICE, torch.float64)
 
         def padded(chosen: np.ndarray) -> torch.Tensor:
             width = np.arange(sizes[chosen].max())
@@ -193,49 +255,67 @@ class SignatureKernel:
         return unsorted
 
 
-def embed(axes: np.ndarray, minutes: np.ndarray, *, time_scale: float, alphabet: int) -> np.ndarray:
-    """Embed one suffix as the points of its time and activity counting path.
+def _distinct(offsets: np.ndarray, columns: Sequence[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """Find the distinct suffixes among runs of equal-length columns.
 
     Args:
-        axes: `[L]` activity axis of each event, in `[0, alphabet)`.
-        minutes: `[L]` nonnegative inter-event minutes before each event.
-        time_scale: Factor applied to `log1p` of each inter-event minute.
-        alphabet: Number of activity axes.
+        offsets: `[S + 1]` row where each suffix starts, then the past-the-end row.
+        columns: `[E]` arrays whose rows together make up the suffixes.
 
     Returns:
-        `[2L + 1, 1 + alphabet]` float64 points scaled by `PATH_SCALE`: the origin, then for each
-        event its point after the time step and its point after the activity step.
+        tuple[np.ndarray, np.ndarray]: `[D]` the first suffix of each distinct one, in order of
+        first occurrence, and `[S]` the distinct suffix of each suffix.
     """
-    length = len(axes)
-    tau = time_scale * np.cumsum(np.log1p(np.asarray(minutes, dtype=np.float64)))  # [L]
-    counts = _counts(axes, alphabet=alphabet)  # [L + 1, A]
-    points = np.zeros((2 * length + 1, 1 + alphabet))
-    points[1::2, 0] = tau
-    points[2::2, 0] = tau
-    points[1::2, 1:] = counts[:-1]
-    points[2::2, 1:] = counts[1:]
-    return PATH_SCALE * points
+    seen: dict[bytes, int] = {}
+    keys = (
+        b''.join(column[start:stop].tobytes() for column in columns)
+        for start, stop in itertools.pairwise(offsets.tolist())
+    )
+    index = np.fromiter((seen.setdefault(key, len(seen)) for key in keys), np.int64)
+    # Distinct suffixes are numbered in order of first occurrence, so sorting keeps that order.
+    _, first = np.unique(index, return_index=True)
+    return first, index
 
 
-def embed_activities(axes: np.ndarray, *, alphabet: int) -> np.ndarray:
-    """Embed the activities of one suffix as the points of its counting path.
+def _first_occurrences(members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Number the distinct values of a group in order of first occurrence.
 
     Args:
-        axes: `[L]` activity axis of each event, in `[0, alphabet)`.
-        alphabet: Number of activity axes.
+        members: `[P]` the path of each member of the group.
 
     Returns:
-        `[L + 1, 1 + alphabet]` float64 points scaled by `PATH_SCALE`: the origin, then the point
-        after each activity step, all with a zero time coordinate.
+        tuple[np.ndarray, np.ndarray]: `[D]` the group's distinct paths, in order of first
+        occurrence, and `[P]` the position of each member's path among them.
     """
-    points = np.zeros((len(axes) + 1, 1 + alphabet))
-    points[:, 1:] = _counts(axes, alphabet=alphabet)
-    return PATH_SCALE * points
+    paths, first, inverse = np.unique(members, return_index=True, return_inverse=True)
+    order = np.argsort(first)
+    position = np.empty(len(order), np.int64)
+    position[order] = np.arange(len(order))
+    return paths[order], position[inverse]
 
 
-def _counts(axes: np.ndarray, *, alphabet: int) -> np.ndarray:
-    """`[L + 1, alphabet]` cumulative occurrences of each activity, from zero before the first."""
-    length = len(axes)
-    counts = np.zeros((length + 1, alphabet))
-    counts[np.arange(1, length + 1), axes] = 1.0
-    return np.cumsum(counts, axis=0)
+def _accumulate_counts(
+    counts: np.ndarray,
+    codes: np.ndarray,
+    rows: np.ndarray,
+    paths: np.ndarray,
+    offsets: np.ndarray,
+) -> None:
+    """Write how often each activity has occurred at every point of every path, in place.
+
+    Args:
+        counts: `[N, alphabet]` zeros, overwritten with each path's running activity counts, zero
+            at its origin.
+        codes: `[E]` the activity of each step.
+        rows: `[E]` the point each step reaches.
+        paths: `[E]` the path of each step.
+        offsets: `[D + 1]` point where each path starts, at its origin, then the past-the-end
+            point.
+    """
+    num_paths, alphabet = len(offsets) - 1, counts.shape[1]
+    counts[rows, codes] = 1.0
+    # Each origin takes back the previous path's totals, so one running sum over every path
+    # restarts at zero on each. The counts are integers, so every sum is exact.
+    totals = np.bincount(paths * alphabet + codes, minlength=num_paths * alphabet)
+    counts[offsets[1:-1]] = -totals.reshape(num_paths, alphabet)[:-1]
+    np.cumsum(counts, axis=0, out=counts)

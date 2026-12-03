@@ -13,8 +13,8 @@ def conformance(inputs: inputs_lib.MetricInputs) -> dict[str, float]:
 FAMILY = metric_lib.MetricFamily(
     name='conformance',
     metrics=(
-        metric_lib.Metric(name='full_conformance_sample_rate'),
-        metric_lib.Metric(name='full_conformance_observed'),
+        metric_lib.Metric(name=metric_lib.MetricName('full_conformance_sample_rate')),
+        metric_lib.Metric(name=metric_lib.MetricName('full_conformance_observed')),
     ),
     compute=conformance,
 )

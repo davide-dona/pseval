@@ -15,8 +15,8 @@ def activity(inputs: inputs_lib.MetricInputs) -> dict[str, float]:
 FAMILY = metric_lib.MetricFamily(
     name='activity',
     metrics=(
-        metric_lib.Metric(name='activity_kernel_score', proper=True),
-        metric_lib.Metric(name='activity_kernel_spread'),
+        metric_lib.Metric(name=metric_lib.MetricName('activity_kernel_score'), proper=True),
+        metric_lib.Metric(name=metric_lib.MetricName('activity_kernel_spread')),
     ),
     compute=activity,
 )

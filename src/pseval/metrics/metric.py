@@ -1,7 +1,11 @@
 import dataclasses
 from collections.abc import Callable
+from typing import NewType
 
 from pseval.metrics import inputs as inputs_lib
+
+# The name of a metric, its column in the scores file.
+MetricName = NewType('MetricName', str)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -14,7 +18,7 @@ class Metric:
             ranked on. Every other metric is a diagnostic and never ranks.
     """
 
-    name: str
+    name: MetricName
     proper: bool = False
 
 

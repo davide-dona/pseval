@@ -14,27 +14,29 @@ package owns that format, writing and reading it, and nothing else names its fil
 
 ## Contracts
 
-- A benchmark is one directory per dataset, named after it: the files of `_FILES` (three Parquet
+- A benchmark is one directory per dataset, named after it: the files of `_File` (three Parquet
   splits, `task.json`, `scorer.json`, `declare_hard.json`, `declare_soft.json`, and
-  `spec.json`) and `reference_scores.parquet`. `_FILES` is private to `benchmark.py`: only
+  `spec.json`) and `reference_scores.parquet`. `_File` is private to `benchmark.py`: only
   `write` and `Benchmark` use it, and `preprocessing.build` hands the fitted pieces to `write`
   without naming a file.
-- Every split stores the benchmark's `Record` in its metadata: the dataset and the original
-  log's digest, both read off the spec by `write`. The splits must hold the same record, and
-  `load_benchmark` requires its dataset to be the directory's name.
-- The digest is `record.digest_files` over the `_FILES`, computed at load, and is the input every
-  generations and scores record names. The reference scores sit outside it, since they are scored
-  on the benchmark; their record names the digest, and `skill` requires it. Their generations are
-  not kept, so the generations digest they record cannot be checked.
+- Every split stores the benchmark's `Provenance` in its metadata: the log's digest, read off
+  the spec by `write`. The splits must hold the same provenance. The dataset name is the spec's
+  `DatasetName`, which `Benchmark` reads from `spec.json`, and `load_benchmark` requires it to be
+  the directory's name.
+- The digest is `provenance.digest_files` over the `_File` members, computed at load, and is the
+  `benchmark` digest of every generations and scores provenance. The reference scores sit outside
+  it, since they are scored on the benchmark; their provenance names the digest, and `skill`
+  requires it. Their generations are not kept, so their `generations` digest cannot be checked.
 - A benchmark is never patched. Any change, a spec field, a metric, a filter, or a stored column,
-  record, or file name, means rebuilding every benchmark with `build`, which also invalidates
+  provenance, or file name, means rebuilding every benchmark with `build`, which also invalidates
   every scores file.
 - `train`, `validation`, and `max_suffix_length` are public. The test split stays out of the `Benchmark`
   API: `read_test_set` is called only by `generation` and `scoring`, and `reference_scores_path`
   only by `build` and `skill`. Neither is exported from `pseval`; never expose either through a
   `Benchmark` attribute.
-- Splits use the pm4py column names from `pseval.data`; every other column keeps its original log
-  name. Only the test split stores `_shortest_prefix_length`, which `TestSet.read` turns into the
+- Splits use the structural columns `pseval.log.Log` documents (`case_id`, `activity`, `resource`,
+  `timestamp`, `inter_event_minutes`); every other column keeps its original log name, and
+  `preprocessing.pipeline.read_original` refuses a log whose other columns clash with them. Only the test split stores `_shortest_prefix_length`, which `TestSet.read` turns into the
   scored prefixes; `read_split` drops it.
 - A spec lives only in its benchmark, as `spec.json` with every field written, so the Hub is its
   one source. To change the protocol, edit the spec of the current release's benchmark and build

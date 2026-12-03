@@ -1,8 +1,11 @@
 import dataclasses
 import math
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+
+from pseval.metrics import metric as metric_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -29,9 +32,11 @@ def means(values: pd.DataFrame) -> pd.Series:
     return pd.Series({column: math.fsum(values[column]) / len(values) for column in values})
 
 
-def _bucket_means(frame: pd.DataFrame, column: str, names: list[str]) -> pd.DataFrame:
+def _bucket_means(
+    frame: pd.DataFrame, column: str, names: Sequence[metric_lib.MetricName]
+) -> pd.DataFrame:
     rows = {
-        length: pd.concat([pd.Series({'prefixes': len(group)}), means(group[names])])
+        length: pd.concat([pd.Series({'prefixes': len(group)}), means(group[list(names)])])
         for length, group in frame.groupby(column, sort=True)
     }
     buckets = pd.DataFrame.from_dict(rows, orient='index')
@@ -39,7 +44,7 @@ def _bucket_means(frame: pd.DataFrame, column: str, names: list[str]) -> pd.Data
     return buckets.astype({'prefixes': np.int64})
 
 
-def summarize(frame: pd.DataFrame, names: list[str]) -> Summary:
+def summarize(frame: pd.DataFrame, names: Sequence[metric_lib.MetricName]) -> Summary:
     """Equal-weight means of the metric columns `names`, overall, by prefix length, and by true
     suffix length.
 
@@ -52,7 +57,7 @@ def summarize(frame: pd.DataFrame, names: list[str]) -> Summary:
     """
     return Summary(
         prefixes=len(frame),
-        overall=means(frame[names]),
+        overall=means(frame[list(names)]),
         by_prefix_length=_bucket_means(frame=frame, column='prefix_length', names=names),
         by_suffix_length=_bucket_means(frame=frame, column='suffix_length', names=names),
     )

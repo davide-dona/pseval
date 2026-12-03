@@ -9,8 +9,8 @@ import pandas as pd
 import torch
 import tqdm
 
-from pseval import data
-from pseval import record as record_lib
+from pseval import log as log_lib
+from pseval import provenance as provenance_lib
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.generation import store as generation_store
 from pseval.metrics import scorer as scorer_lib
@@ -26,7 +26,7 @@ class _Worker:
     """What one pool process holds for the whole of its life."""
 
     generations: generation_store.GenerationsReader
-    test: data.Log
+    test: log_lib.Log
     scorer: scorer_lib.Scorer
 
 
@@ -36,7 +36,7 @@ _worker: _Worker
 
 def _init_worker(
     generations: pathlib.Path,
-    test: data.Log,
+    test: log_lib.Log,
     scorer: scorer_lib.Scorer,
     processes: int,
 ) -> None:
@@ -54,7 +54,7 @@ def _init_worker(
 class _ScoredBlock:
     """The scores of one block of a generations file."""
 
-    prefixes: list[data.Prefix]
+    prefixes: list[log_lib.Prefix]
     # [prefixes] The length of each prefix's observed suffix.
     suffix_lengths: np.ndarray
     # One row per prefix, one column per metric.
@@ -68,7 +68,7 @@ def _score_block(index: int) -> _ScoredBlock:
     return _ScoredBlock(
         prefixes=prefixes,
         suffix_lengths=np.fromiter(
-            (len(test.suffix(prefix)) for prefix in prefixes), np.int64, len(prefixes)
+            (test.suffix_length(prefix) for prefix in prefixes), np.int64, len(prefixes)
         ),
         metrics=_worker.scorer.score(log=test, forecasts=forecasts),
     )
@@ -86,7 +86,7 @@ def score(
     The file must be one `pseval.generate` wrote on this benchmark, whose forecasts it checked, so
     they are trusted here. Observed suffixes are read from the benchmark. Each block is scored in a
     worker process; the scores file holds one row per prefix in file order, with every
-    metric, and a record naming the model, the benchmark, and the generations file.
+    metric, and a provenance naming the model, the benchmark, and the generations file.
 
     Args:
         generations: The generations file, from `pseval.generate`.
@@ -104,20 +104,17 @@ def score(
     """
     path = generations.with_name('scores.parquet') if path is None else path
     with generation_store.GenerationsReader(generations) as file:
-        file.record.require_input(role=record_lib.InputRole.BENCHMARK, expected=benchmark.digest)
-        model_name = file.record.model_name
+        file.provenance.require_benchmark_digest(benchmark.digest)
+        model = file.provenance.model
         num_blocks, num_prefixes = file.num_blocks, file.num_prefixes
-    record = record_lib.Record(
-        dataset=benchmark.dataset,
-        model_name=model_name,
-        inputs={
-            record_lib.InputRole.BENCHMARK: benchmark.digest,
-            record_lib.InputRole.GENERATIONS: record_lib.digest(generations),
-        },
+    provenance = provenance_lib.Provenance(
+        model=model,
+        benchmark=benchmark.digest,
+        generations=provenance_lib.digest(generations),
     )
     processes = workers if workers is not None else min(os.cpu_count() or 1, MAX_DEFAULT_WORKERS)
     with (
-        scoring_store.ScoresWriter(path, record) as writer,
+        scoring_store.ScoresWriter(path, provenance) as writer,
         tqdm.tqdm(total=num_prefixes, desc='Scoring', unit='prefix') as progress,
         # Spawned rather than forked, so each process can open its own CUDA context
         futures.ProcessPoolExecutor(

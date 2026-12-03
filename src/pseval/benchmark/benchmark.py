@@ -1,3 +1,4 @@
+import enum
 import functools
 import json
 import pathlib
@@ -6,23 +7,26 @@ from importlib import metadata
 import pandas as pd
 import pyarrow.parquet as pq
 
-from pseval import data
-from pseval import record as record_lib
+from pseval import log as log_lib
+from pseval import provenance as provenance_lib
 from pseval.benchmark import spec as spec_lib
 from pseval.benchmark import splits
 from pseval.metrics import scorer as scorer_lib
 
-# The files of a benchmark directory, by role. The benchmark digest covers exactly these.
-_FILES = {
-    'train': 'train.parquet',
-    'validation': 'validation.parquet',
-    'test': 'test.parquet',
-    'task': 'task.json',
-    'scorer': 'scorer.json',
-    'declare_hard': 'declare_hard.json',
-    'declare_soft': 'declare_soft.json',
-    'spec': 'spec.json',
-}
+
+class _File(enum.StrEnum):
+    """The files of a benchmark directory, each valued by its name. The benchmark digest covers
+    exactly these."""
+
+    TRAIN = 'train.parquet'
+    VALIDATION = 'validation.parquet'
+    TEST = 'test.parquet'
+    TASK = 'task.json'
+    SCORER = 'scorer.json'
+    DECLARE_HARD = 'declare_hard.json'
+    DECLARE_SOFT = 'declare_soft.json'
+    SPEC = 'spec.json'
+
 
 # The key of the length cap in the task file, which `write` writes and `Benchmark` reads.
 _MAX_SUFFIX_LENGTH_KEY = 'max_suffix_length'
@@ -42,24 +46,23 @@ class Benchmark:
             directory: The benchmark directory, as `write` lays it out.
 
         Raises:
-            ValueError: If the splits hold different records.
+            ValueError: If the splits hold different provenances.
         """
-        paths = {role: directory / name for role, name in _FILES.items()}
-        records = [
-            record_lib.Record.from_schema(pq.read_schema(paths[split]))
-            for split in ('train', 'validation', 'test')
+        provenances = [
+            provenance_lib.Provenance.read(pq.read_schema(directory / split))
+            for split in (_File.TRAIN, _File.VALIDATION, _File.TEST)
         ]
-        if any(record != records[0] for record in records):
-            raise ValueError(f'The splits under {directory} hold different records')
+        if any(provenance != provenances[0] for provenance in provenances):
+            raise ValueError(f'The splits under {directory} hold different provenances')
         self._directory = directory
-        self._dataset = records[0].dataset
-        self._digest = record_lib.digest_files(paths.values())
-        task = json.loads(paths['task'].read_bytes())
+        self._dataset = spec_lib.DatasetSpec.load(directory / _File.SPEC).name
+        self._digest = provenance_lib.digest_files(directory / file for file in _File)
+        task = json.loads((directory / _File.TASK).read_bytes())
         self._max_suffix_length = int(task[_MAX_SUFFIX_LENGTH_KEY])
         self._scorer = scorer_lib.Scorer.load(
-            path=paths['scorer'],
-            hard=paths['declare_hard'],
-            soft=paths['declare_soft'],
+            path=directory / _File.SCORER,
+            hard=directory / _File.DECLARE_HARD,
+            soft=directory / _File.DECLARE_SOFT,
         )
 
     @property
@@ -67,11 +70,11 @@ class Benchmark:
         return self._directory
 
     @property
-    def dataset(self) -> str:
+    def dataset(self) -> spec_lib.DatasetName:
         return self._dataset
 
     @property
-    def digest(self) -> str:
+    def digest(self) -> provenance_lib.Digest:
         """The identity every generations and scores file of this benchmark names."""
         return self._digest
 
@@ -86,12 +89,12 @@ class Benchmark:
         return self._scorer
 
     @functools.cached_property
-    def train(self) -> data.Log:
-        return splits.read_split(self._directory / _FILES['train'])
+    def train(self) -> log_lib.Log:
+        return splits.read_split(self._directory / _File.TRAIN)
 
     @functools.cached_property
-    def validation(self) -> data.Log:
-        return splits.read_split(self._directory / _FILES['validation'])
+    def validation(self) -> log_lib.Log:
+        return splits.read_split(self._directory / _File.VALIDATION)
 
 
 def write(
@@ -110,7 +113,7 @@ def write(
     Args:
         root: The local root; the benchmark is written to `root/<spec.name>/`, the layout
             `load_benchmark(spec.name, root=root)` reads.
-        spec: The spec the benchmark is built from, naming its dataset and original log.
+        spec: The spec the benchmark is built from, naming its dataset and log.
         train: The train split's events, each case's rows consecutive and in time order.
         validation: The validation split's events, in the same order.
         test: The test split's events, in the same order.
@@ -127,24 +130,23 @@ def write(
     """
     directory = root / spec.name
     directory.mkdir(parents=True)
-    paths = {role: directory / name for role, name in _FILES.items()}
-    record = record_lib.Record(
-        dataset=spec.name,
-        model_name=None,
-        inputs={record_lib.InputRole.ORIGINAL: spec.original_sha256},
-    )
-    splits.write_split(events=train, path=paths['train'], record=record)
-    splits.write_split(events=validation, path=paths['validation'], record=record)
+    provenance = provenance_lib.Provenance(log=spec.log_digest)
+    splits.write_split(events=train, path=directory / _File.TRAIN, provenance=provenance)
+    splits.write_split(events=validation, path=directory / _File.VALIDATION, provenance=provenance)
     splits.write_split(
         events=test,
-        path=paths['test'],
-        record=record,
+        path=directory / _File.TEST,
+        provenance=provenance,
         shortest_prefix_lengths=shortest_prefix_lengths,
     )
     task = {_MAX_SUFFIX_LENGTH_KEY: max_suffix_length}
-    paths['task'].write_text(json.dumps(task, indent=4) + '\n')
-    scorer.save(path=paths['scorer'], hard=paths['declare_hard'], soft=paths['declare_soft'])
-    spec.save(paths['spec'])
+    (directory / _File.TASK).write_text(json.dumps(task, indent=4) + '\n')
+    scorer.save(
+        path=directory / _File.SCORER,
+        hard=directory / _File.DECLARE_HARD,
+        soft=directory / _File.DECLARE_SOFT,
+    )
+    spec.save(directory / _File.SPEC)
     return Benchmark(directory)
 
 
@@ -159,7 +161,7 @@ def read_test_set(benchmark: Benchmark) -> splits.TestSet:
     Returns:
         splits.TestSet: The test split and the shortest scored prefix length of each case.
     """
-    return splits.TestSet.read(benchmark.directory / _FILES['test'])
+    return splits.TestSet.read(benchmark.directory / _File.TEST)
 
 
 def reference_scores_path(benchmark: Benchmark) -> pathlib.Path:
@@ -167,7 +169,7 @@ def reference_scores_path(benchmark: Benchmark) -> pathlib.Path:
     `skill`.
 
     The reference scores sit outside the digest, since they are scored on the benchmark and name
-    its digest in their record.
+    its digest in their provenance.
 
     Args:
         benchmark: The benchmark.

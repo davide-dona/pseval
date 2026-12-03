@@ -3,20 +3,21 @@
 Metrics score each forecast of a given prefix, represented by its samples, against the single
 observed suffix. `Scorer` scores batches of a split's `Forecast`s in memory, joining each with its
 prefix's activities and observed suffix as a `Pairing`; file handling belongs to `generation` and
-`scoring`. In shape comments, `K` counts a prefix's samples.
+`scoring`. In shape comments, `K` counts a prefix's samples. Every per-prefix input holds `K + 1`
+rows, the samples then the observed suffix last.
 
 ## Layout
 
 | Module | Owns |
 | --- | --- |
 | `scorer.py` | `Scorer`: the vocabulary, Declare models, and kernel fitted on train, save, load, and batch scoring. |
-| `vocabulary.py` | `Vocabulary` and `UNK`: the train activities, their kernel axes, and the mapping of any other name. |
+| `vocabulary.py` | `Vocabulary` and `UNK`: the train activities and `encode`, which codes names by their vocabulary index and any other name as `UNK`. |
 | `metric.py` | `Metric` and `MetricFamily`: a scores column and the definition function computing a family of them. |
 | `catalog.py` | `FAMILIES`, and `METRIC_NAMES` and `PROPER_METRIC_NAMES` derived from it. |
-| `inputs.py` | `Pairing`, and `MetricInputs`: a pairing and the values its metrics share. |
+| `inputs.py` | `Pairing`, a prefix and its `K + 1` suffixes in vocabulary codes and flat arrays, and `MetricInputs`: a pairing and the values its metrics share. |
 | `definitions/` | One module per metric family: its function, mapping `MetricInputs` to its columns, and its `FAMILY`. |
 | `functions/` | Pure numeric helpers: scoring rules and randomized PIT. |
-| `signature.py` | `SignatureKernel`: path embedding, train calibration, and batched Gram matrices. |
+| `signature.py` | `SignatureKernel` and `Paths`: vectorized path embedding, train calibration, and batched Gram matrices. |
 
 ## Contracts
 
@@ -24,19 +25,26 @@ prefix's activities and observed suffix as a `Pairing`; file handling belongs to
   metric means a `Metric` in one `FAMILY`, marked `proper` only for a fair scoring rule, and an
   entry in its definition function; it changes the scores schema, so older scores files stop
   loading.
-- `Scorer.score` trusts forecasts that `pseval.model.forecast_batches` admitted, only with at
-  least two samples, so neither definitions nor helpers guard smaller sample counts.
+- `Scorer.score` trusts forecasts that `pseval.model.sampling.forecast_batches` admitted, only
+  with at least two samples, so neither definitions nor helpers guard smaller sample counts.
 - A `definitions/` function unpacks its inputs and converts units at the top, names only values
   that several columns use, and returns one expression per column in its `FAMILY` order.
 - `PROPER_METRIC_NAMES` are the fair scoring rules models are ranked on, lower is better. Every other
   column is a diagnostic and never ranks.
 - `MetricInputs.of_batch` makes one call per Declare checker, hard and soft, and one signature
   kernel call per batch, for the joint and activity paths together, since each has a fixed cost
-  per call. Score batches, not single
-  prefixes.
+  per call. Score batches, not single prefixes.
+- Scoring works on vocabulary codes, never on names. `Scorer` encodes each forecast's names once,
+  and `of_batch` hands both checkers one `declarray.Traces`, the completed traces in codes with
+  the vocabulary as their alphabet, so no checker hashes a name.
+- Embedding, deduplication, and gathering run over the batch's flat arrays, with no Python loop
+  over events. Identical suffixes within a prefix are detected on their raw codes and minutes,
+  each embedded and solved once. The vectorized embedding sums each path's times along its own
+  row, so every path is bitwise the one a per-suffix `np.cumsum` builds.
 - The vocabulary is fitted on train and stored in `scorer.json`; models never see it. The scorer
-  maps every activity outside it to `UNK` on all sides, the prefix, the observed suffix, and each
-  sample, so a sampled unseen name scores like an observed one and the kernel axes stay fixed.
+  codes every activity outside it as `UNK` on all sides, the prefix, the observed suffix, and each
+  sample, so a sampled unseen name scores like an observed one. A code is a kernel axis, so the
+  axes stay fixed.
 - The hard Declare model is mined at the spec's thresholds and only decides full conformance.
   The soft model holds every rule some train trace witnesses, hard rules included, at
   confidence 0; the support score forecasts each rule's non-vacuous satisfaction per prefix.

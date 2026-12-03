@@ -1,8 +1,8 @@
 import pathlib
 import tempfile
 
-from pseval import data
-from pseval import record as record_lib
+from pseval import log as log_lib
+from pseval import provenance as provenance_lib
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.benchmark import spec as spec_lib
 from pseval.generation import generate
@@ -13,7 +13,7 @@ from pseval.scoring import reference, score
 
 def build(
     spec: spec_lib.DatasetSpec,
-    original: pathlib.Path,
+    log_path: pathlib.Path,
     root: pathlib.Path,
     *,
     workers: int | None = None,
@@ -22,7 +22,7 @@ def build(
 
     Args:
         spec: The dataset's spec.
-        original: The original log.
+        log_path: The log the benchmark is built from, a CSV file.
         root: The local root; the benchmark is written to `root/<dataset>/`, the layout
             `load_benchmark(dataset, root=root)` reads.
         workers: Scoring processes for the reference, as `score` defaults them when None.
@@ -32,16 +32,16 @@ def build(
 
     Raises:
         FileExistsError: If `root/<dataset>/` exists.
-        ValueError: If the original log is not the one `spec` names.
+        ValueError: If the log is not the one `spec` names.
     """
-    if record_lib.digest(original) != spec.original_sha256:
-        raise ValueError(f'{original} is not the original {spec.name} log')
+    if provenance_lib.digest(log_path) != spec.log_digest:
+        raise ValueError(f'{log_path} is not the {spec.name} log')
 
     # Filter and split the log, then fit the scorer on train.
-    log = pipeline.read_original(spec=spec, path=original)
+    log = pipeline.read_original(spec=spec, path=log_path)
     max_length = pipeline.length_cutoff(spec=spec, log=log)
     split = pipeline.split_log(spec=spec, log=log, max_length=max_length)
-    train = data.Log(split.train)
+    train = log_lib.Log(split.train)
     scorer = scorer_lib.Scorer.fit(
         train=train,
         declare_hard_min_support=spec.declare_hard_min_support,
@@ -64,7 +64,7 @@ def build(
     # kept.
     with tempfile.TemporaryDirectory() as temporary:
         generations = generate.generate(
-            model=reference.Unconditional(benchmark.train),
+            model=reference.Unconditional(benchmark.train, seed=reference.SEED),
             benchmark=benchmark,
             path=pathlib.Path(temporary) / 'generations.parquet',
             model_name='unconditional',

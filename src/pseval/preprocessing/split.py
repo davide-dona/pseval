@@ -3,8 +3,6 @@ import dataclasses
 import numpy as np
 import pandas as pd
 
-from pseval import data
-
 
 def sort_log(log: pd.DataFrame) -> pd.DataFrame:
     """Order a log by case start time, and the events of a case by their own timestamp.
@@ -13,12 +11,12 @@ def sort_log(log: pd.DataFrame) -> pd.DataFrame:
         A reindexed copy. The sort is stable, so events sharing a timestamp keep the order the
         log gave them, which is the order prefix lengths count events in.
     """
-    case_start = log.groupby(data.CASE_KEY)[data.TIMESTAMP_KEY].min()
+    case_start = log.groupby('case_id')['timestamp'].min()
     rank = pd.Series(
         data=range(len(case_start)), index=case_start.sort_values(kind='mergesort').index
     )
-    log = log.assign(_case_rank=log[data.CASE_KEY].map(rank))
-    log = log.sort_values(by=['_case_rank', data.TIMESTAMP_KEY], kind='mergesort')
+    log = log.assign(_case_rank=log['case_id'].map(rank))
+    log = log.sort_values(by=['_case_rank', 'timestamp'], kind='mergesort')
     return log.drop(columns='_case_rank').reset_index(drop=True)
 
 
@@ -29,11 +27,11 @@ def add_inter_event_minutes(log: pd.DataFrame) -> pd.DataFrame:
         log: The log, each case's rows consecutive and in time order.
 
     Returns:
-        A copy with the `INTER_EVENT_MINUTES_KEY` column in float64.
+        A copy with the `inter_event_minutes` column in float64.
     """
-    delta = log.groupby(data.CASE_KEY, sort=False)[data.TIMESTAMP_KEY].diff()
+    delta = log.groupby('case_id', sort=False)['timestamp'].diff()
     minutes = (delta.dt.total_seconds() / 60.0).fillna(0.0).astype(np.float64)
-    return log.assign(**{data.INTER_EVENT_MINUTES_KEY: minutes})
+    return log.assign(**{'inter_event_minutes': minutes})
 
 
 @dataclasses.dataclass(frozen=True)
@@ -75,7 +73,7 @@ def out_of_time_split(
         The three splits and the shortest scored prefix length of every test case.
     """
     # Get the start and stop timestamps of every case, indexed by case id in sorted order.
-    edges = log.groupby(data.CASE_KEY)[data.TIMESTAMP_KEY].agg(['min', 'max'])
+    edges = log.groupby('case_id')['timestamp'].agg(['min', 'max'])
     stops_ts = edges['max']
     # Rank the cases by start, the stable sort breaking ties by case id.
     ranked = edges['min'].sort_values(kind='mergesort')
@@ -86,7 +84,7 @@ def out_of_time_split(
 
     # The train cases are those finishing before the first test case's start
     train_cases = stops_ts.index[stops_ts.values < separation_ts]
-    train = log[log[data.CASE_KEY].isin(train_cases)]
+    train = log[log['case_id'].isin(train_cases)]
 
     # The test cases are those still running at the separation, including the crossing ones
     # ranked before the first test case.
@@ -94,22 +92,22 @@ def out_of_time_split(
     # Avoid evaluating the prefixes of a trace that started before the separation,
     # since they would be predicted with training data from their future.
     crossing = test_cases.difference(ranked.index[first_test_case:])
-    test = log[log[data.CASE_KEY].isin(test_cases)]
+    test = log[log['case_id'].isin(test_cases)]
     shortest_prefix_lengths = _shortest_prefix_lengths(
         test, separation_ts=separation_ts, crossing=crossing
     )
 
     # The validation cases are a seeded random sample of the train cases.
     validation_share = validation_fraction / (1 - test_fraction)
-    train_cases = train[data.CASE_KEY].unique()
+    train_cases = train['case_id'].unique()
     rng = np.random.default_rng(seed)
     validation_cases = rng.choice(
         train_cases, size=int(len(train_cases) * validation_share), replace=False
     )
     return OutOfTimeSplit(
         # The remaining train cases are those not drawn for validation
-        train=train[~train[data.CASE_KEY].isin(validation_cases)],
-        validation=train[train[data.CASE_KEY].isin(validation_cases)],
+        train=train[~train['case_id'].isin(validation_cases)],
+        validation=train[train['case_id'].isin(validation_cases)],
         test=test,
         shortest_prefix_lengths=shortest_prefix_lengths,
     )
@@ -120,11 +118,11 @@ def _shortest_prefix_lengths(
 ) -> pd.Series:
     """Each case's shortest scored prefix length, indexed by case: on the crossing cases the
     first prefix reaching past the separation, and 1 on every other case."""
-    rows = split[split[data.CASE_KEY].isin(crossing)]
-    positions = rows.groupby(data.CASE_KEY).cumcount() + 1
+    rows = split[split['case_id'].isin(crossing)]
+    positions = rows.groupby('case_id').cumcount() + 1
 
     # The shortest prefix ends at the first event after the separation, or is 1 if none is.
-    selected = rows[data.TIMESTAMP_KEY].values > separation_ts
-    bounds = positions[selected].groupby(rows[data.CASE_KEY][selected]).min()
-    cases = pd.Index(split[data.CASE_KEY].unique())
+    selected = rows['timestamp'].values > separation_ts
+    bounds = positions[selected].groupby(rows['case_id'][selected]).min()
+    cases = pd.Index(split['case_id'].unique())
     return pd.Series(cases.map(bounds), index=cases).fillna(1).astype(int)

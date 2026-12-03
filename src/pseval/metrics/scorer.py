@@ -9,9 +9,10 @@ import declarray
 import numpy as np
 import pandas as pd
 
-from pseval import data
+from pseval import log as log_lib
 from pseval.metrics import catalog, signature, vocabulary
 from pseval.metrics import inputs as inputs_lib
+from pseval.model import forecast as forecast_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -36,7 +37,7 @@ class Scorer:
     @classmethod
     def fit(
         cls,
-        train: data.Log,
+        train: log_lib.Log,
         *,
         declare_hard_min_support: float,
         declare_hard_min_confidence: float,
@@ -59,8 +60,8 @@ class Scorer:
         """
         train_vocabulary = vocabulary.Vocabulary.fit(train)
         events = train.events()
-        activities = events[data.ACTIVITY_KEY].astype(str)
-        traces = activities.groupby(events[data.CASE_KEY], sort=False).agg(list).tolist()
+        activities = events['activity'].astype(str)
+        traces = activities.groupby(events['case_id'], sort=False).agg(list).tolist()
         hard = declarray.mine(
             traces,
             min_support=declare_hard_min_support,
@@ -120,12 +121,12 @@ class Scorer:
         """A checker of activity name traces against the soft Declare model."""
         return declarray.Checker(self.soft)
 
-    def score(self, log: data.Log, forecasts: Sequence[data.Forecast]) -> pd.DataFrame:
+    def score(self, log: log_lib.Log, forecasts: Sequence[forecast_lib.Forecast]) -> pd.DataFrame:
         """Score a batch of forecasts against the observed suffixes of their prefixes.
 
-        The forecasts must have passed the checks of `pseval.model.forecast_batches` when they
-        were sampled. Activities outside the vocabulary, unseen in train, are scored as `UNK`,
-        whether a prefix, an observed suffix, or a sample holds them.
+        The forecasts must have passed the checks of `pseval.model.sampling.forecast_batches`
+        when they were sampled. Activities outside the vocabulary, unseen in train, are scored as
+        `UNK`, whether a prefix, an observed suffix, or a sample holds them.
 
         Args:
             log: The split the prefixes were taken from.
@@ -140,7 +141,7 @@ class Scorer:
             hard_checker=self.hard_checker,
             soft_checker=self.soft_checker,
             kernel=self.kernel,
-            axes=self.vocabulary.axes,
+            alphabet=self.vocabulary.names,
         )
         return pd.DataFrame(
             [catalog.score_prefix(inputs) for inputs in batch],
@@ -148,23 +149,24 @@ class Scorer:
             dtype=np.float64,
         )
 
-    def _pairing(self, log: data.Log, forecast: data.Forecast) -> inputs_lib.Pairing:
-        """Join one forecast with its prefix and observed suffix from `log`, all in vocabulary."""
+    def _pairing(self, log: log_lib.Log, forecast: forecast_lib.Forecast) -> inputs_lib.Pairing:
+        """Join one forecast with its prefix and observed suffix from `log`, all in codes."""
+        prefix = log.prefix_activities(forecast.prefix)
+        observed = log.suffix_activities(forecast.prefix)
+        # One lookup codes the prefix, the samples, and the observed suffix, in that order.
+        codes = self.vocabulary.encode(np.concatenate([prefix, forecast.activities, observed]))
         return inputs_lib.Pairing(
-            prefix_activities=self.vocabulary.known(log.prefix_activities(forecast.prefix)),
-            forecast=data.Forecast(
-                prefix=forecast.prefix,
-                samples=tuple(self._known(sample) for sample in forecast),
+            prefix=forecast.prefix,
+            prefix_codes=codes[: len(prefix)],
+            codes=codes[len(prefix) :],
+            inter_event_minutes=np.concatenate(
+                [
+                    forecast.inter_event_minutes,
+                    log.suffix_inter_event_minutes(forecast.prefix),
+                ]
             ),
-            observed=self._known(log.suffix(forecast.prefix)),
-        )
-
-    def _known(self, suffix: data.Suffix) -> data.Suffix:
-        """The suffix with its activities outside the vocabulary as `UNK`."""
-        return data.Suffix(
-            activities=self.vocabulary.known(suffix.activities),
-            inter_event_minutes=suffix.inter_event_minutes,
-            truncated=suffix.truncated,
+            offsets=np.append(forecast.offsets, forecast.offsets[-1] + len(observed)),
+            truncated=forecast.truncated,
         )
 
 
@@ -182,15 +184,14 @@ def _mine_soft(traces: list[list[str]], *, max_cardinality: int) -> declarray.De
     )
 
 
-def _fit_kernel(train: data.Log, *, alphabet: int) -> signature.SignatureKernel:
+def _fit_kernel(train: log_lib.Log, *, alphabet: int) -> signature.SignatureKernel:
     """Calibrate the signature kernel on the longest suffix of every training case.
 
     A case's longest suffix follows its first event, since every prefix holds at least one event,
     so its inter-event times are all measured from a real preceding event.
     """
-    suffixes = [
-        train.suffix(data.Prefix(case_id=case_id, length=1)) for case_id in train.case_ids()
+    minutes = [
+        train.suffix_inter_event_minutes(log_lib.Prefix(case_id=log_lib.CaseId(case_id), length=1))
+        for case_id in train.case_ids()
     ]
-    return signature.SignatureKernel.fit(
-        [suffix.inter_event_minutes for suffix in suffixes], alphabet=alphabet
-    )
+    return signature.SignatureKernel.fit(minutes, alphabet=alphabet)

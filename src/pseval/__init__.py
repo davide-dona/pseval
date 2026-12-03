@@ -1,8 +1,9 @@
 from pseval.benchmark.benchmark import Benchmark, load_benchmark
-from pseval.data import Forecast, Log, Prefix, PrefixBatch, Suffix
 from pseval.generation.generate import generate
 from pseval.generation.store import GenerationsReader
-from pseval.model import SuffixModel
+from pseval.log import Log, Prefix, PrefixBatch
+from pseval.model.forecast import Forecast, Suffix
+from pseval.model.protocol import SuffixModel
 from pseval.scoring.score import score
 from pseval.scoring.skill import skill
 from pseval.scoring.store import Scores

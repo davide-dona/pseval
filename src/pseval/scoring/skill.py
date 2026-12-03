@@ -1,6 +1,5 @@
 import pandas as pd
 
-from pseval import record as record_lib
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.metrics import catalog
 from pseval.scoring import store as scoring_store
@@ -31,7 +30,7 @@ def skill(scores: scoring_store.Scores, benchmark: benchmark_lib.Benchmark) -> s
     Raises:
         ValueError: If the scores belong to another benchmark.
     """
-    scores.record.require_input(role=record_lib.InputRole.BENCHMARK, expected=benchmark.digest)
+    scores.provenance.require_benchmark_digest(benchmark.digest)
     reference = scoring_store.Scores.read(benchmark_lib.reference_scores_path(benchmark))
     names = list(catalog.PROPER_METRIC_NAMES)
     model_means = summary_lib.summarize(frame=scores.frame, names=names)

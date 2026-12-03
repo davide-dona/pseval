@@ -4,8 +4,8 @@ pseval is the evaluation protocol for probabilistic suffix prediction: a model s
 observed process prefixes, and pseval scores them, owning everything that decides what a reported
 number means, from splits to metrics. Training and selection belong to the model author.
 
-The repository is still under development, so any signature or public API may change: do not keep
-backward compatibility shims, aliases, or deprecated paths for the sake of existing callers.
+The repository is still under development, so any signature or public API can freely change.
+No need to add retrocompatibility, benchmarks will be regenerated from scratch once the protocol is stable.
 
 ## Safety and Correctness
 
@@ -22,10 +22,12 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| Model boundary: `Prefix`, `Log`, `PrefixBatch`, `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | `src/pseval/data.py`, `src/pseval/model.py` |
+| The split a model reads, its structural columns, and its prefixes: `Log`, `Prefix`, `PrefixBatch` | `src/pseval/log.py` |
+| Model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
 | Dataset specs, the benchmark directory format, its digest, loading, and the test set | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | Log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
-| Artifact records, input roles, and file digests (`digest`, `digest_files`) | `src/pseval/record.py` |
+| The flat arrays-with-offsets layout every vectorized forecast, pairing, and path uses | `src/pseval/ragged.py` |
+| Artifact provenance (the model and digests an artifact comes from) and file digests (`digest`, `digest_files`) | `src/pseval/provenance.py` |
 | Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
 | Test-split sampling and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metric definitions, the vocabulary and `UNK`, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |

@@ -1,9 +1,11 @@
 import dataclasses
 import functools
-from collections.abc import Iterable
 from typing import Self
 
-from pseval import data
+import numpy as np
+import pandas as pd
+
+from pseval import log as log_lib
 
 # The vocabulary entry an activity unseen in the train split is scored as.
 UNK = 'UNK'
@@ -21,7 +23,7 @@ class Vocabulary:
     names: tuple[str, ...]
 
     @classmethod
-    def fit(cls, train: data.Log) -> Self:
+    def fit(cls, train: log_lib.Log) -> Self:
         """Read the vocabulary off the train split.
 
         Args:
@@ -39,17 +41,21 @@ class Vocabulary:
         return cls(names=(*sorted(activities), UNK))
 
     @functools.cached_property
-    def axes(self) -> dict[str, int]:
-        """Each vocabulary name to its index, its signature kernel axis."""
-        return {name: index for index, name in enumerate(self.names)}
+    def _index(self) -> pd.Index:
+        """The names, hashed for vectorized lookup."""
+        return pd.Index(self.names)
 
-    def known(self, names: Iterable[str]) -> tuple[str, ...]:
-        """Map activity names outside the vocabulary to `UNK`.
+    def encode(self, names: np.ndarray) -> np.ndarray:
+        """Code activity names by their position in the vocabulary, those outside it as `UNK`.
 
         Args:
-            names: Activity names, such as a prefix, an observed suffix, or a sample.
+            names: `[N]` activity names, such as a prefix, an observed suffix, or samples.
 
         Returns:
-            tuple[str, ...]: The names in order, those outside the vocabulary as `UNK`.
+            np.ndarray: `[N]` int64 code of each name, its index in `names`. A code is a
+            signature kernel axis and a letter of the alphabet the Declare checkers read.
         """
-        return tuple(name if name in self.axes else UNK for name in names)
+        codes = self._index.get_indexer(names).astype(np.int64)
+        # `UNK` is the last name, and `get_indexer` marks every other name with -1.
+        codes[codes < 0] = len(self.names) - 1
+        return codes

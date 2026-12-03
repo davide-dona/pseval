@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from pseval import artifact, data
-from pseval import record as record_lib
+from pseval import artifact
+from pseval import log as log_lib
+from pseval import provenance as provenance_lib
 from pseval.metrics import catalog
 from pseval.scoring import summary as summary_lib
 
@@ -23,7 +24,7 @@ SCHEMA = pa.schema(
 
 
 class ScoresWriter(artifact.ArtifactWriter):
-    """A scores file, open for writing, its record naming the model, the benchmark, and the
+    """A scores file, open for writing, its provenance naming the model, the benchmark, and the
     generations file that were scored.
 
     Used as a context manager, replacing the destination only once writing succeeds.
@@ -32,18 +33,18 @@ class ScoresWriter(artifact.ArtifactWriter):
     # Rows buffered before a block of the scores file is written.
     _BLOCK_ROWS = 16_384
 
-    def __init__(self, path: pathlib.Path, record: record_lib.Record) -> None:
+    def __init__(self, path: pathlib.Path, provenance: provenance_lib.Provenance) -> None:
         """
         Args:
             path: Destination file, replaced if it exists once writing succeeds.
-            record: The model, the benchmark, and the generations file that were scored.
+            provenance: The model, the benchmark, and the generations file that were scored.
         """
-        super().__init__(path=path, record=record, schema=SCHEMA)
+        super().__init__(path=path, provenance=provenance, schema=SCHEMA)
         self._buffered: list[pd.DataFrame] = []
 
     def write(
         self,
-        prefixes: Sequence[data.Prefix],
+        prefixes: Sequence[log_lib.Prefix],
         suffix_lengths: np.ndarray,
         metrics: pd.DataFrame,
     ) -> None:
@@ -57,7 +58,7 @@ class ScoresWriter(artifact.ArtifactWriter):
             metrics: One row per prefix, one column per `METRIC_NAMES` entry.
         """
         keys = pd.DataFrame(
-            artifact.prefix_columns(prefixes) | {'suffix_length': np.asarray(suffix_lengths)}
+            artifact.encode_prefixes(prefixes) | {'suffix_length': np.asarray(suffix_lengths)}
         )
         self._buffered.append(pd.concat([keys, metrics.reset_index(drop=True)], axis=1))
         if sum(map(len, self._buffered)) >= self._BLOCK_ROWS:
@@ -82,11 +83,11 @@ class Scores:
     Attributes:
         frame: One row per test prefix: `case_id`, `prefix_length`, `suffix_length`, then every
             `METRIC_NAMES` column.
-        record: What the scores were produced from.
+        provenance: Where the scores come from.
     """
 
     frame: pd.DataFrame
-    record: record_lib.Record
+    provenance: provenance_lib.Provenance
 
     @classmethod
     def read(cls, path: pathlib.Path) -> Self:
@@ -96,13 +97,13 @@ class Scores:
             path: The scores file.
 
         Returns:
-            Scores: Every row of the file and its record.
+            Scores: Every row of the file and its provenance.
 
         Raises:
-            ValueError: If the file's columns are not `SCHEMA`, or it holds no pseval record.
+            ValueError: If the file's columns are not `SCHEMA`, or it holds no pseval provenance.
         """
         with artifact.ArtifactReader(path=path, schema=SCHEMA) as reader:
-            return cls(frame=reader.read_table().to_pandas(), record=reader.record)
+            return cls(frame=reader.read_table().to_pandas(), provenance=reader.provenance)
 
     def summary(self) -> summary_lib.Summary:
         """Equal-weight means overall, by prefix length, and by true suffix length."""
