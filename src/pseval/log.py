@@ -11,6 +11,12 @@ from pseval import ragged
 # The id of a case, unique within a log.
 CaseId = NewType('CaseId', str)
 
+# The length of each case's shortest scored prefix, repeated on every event of the case and stored
+# on every split. It is 1 except on the test cases running across the split separation, whose
+# prefixes ending before it would be predicted with training data from their future. It is
+# protocol data, never a model input: `Log` takes it out of the events it keeps.
+SHORTEST_PREFIX_LENGTH = 'shortest_prefix_length'
+
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class PrefixRef:
@@ -52,21 +58,37 @@ class PrefixBatch:
 
 
 class Log:
-    """A log of cases, each a sequence of events"""
+    """A log of cases, each a sequence of events, and the prefixes scored on it.
+
+    Its events hold the structural columns `case_id`, `activity`, `resource`, `timestamp`, and
+    `inter_event_minutes`, and every other column of the original log under its original name.
+    """
 
     def __init__(self, events: pd.DataFrame) -> None:
         """
         Args:
-            events: The split's events, each case's rows consecutive and in time order.
+            events: The split's events, each case's rows consecutive and in time order, with the
+                `SHORTEST_PREFIX_LENGTH` column.
+
+        Raises:
+            ValueError: If a case's shortest scored prefix length varies across its events or is
+                below 1.
         """
         cases = events['case_id'].astype(str).to_numpy(dtype=object)
         # A case starts at the first row and wherever the case differs from the row before
         starts = np.flatnonzero(np.append(True, cases[1:] != cases[:-1]))
-        self._events = events
-        # `[cases]` id of each case, in log order.
-        self._case_ids = cases[starts]
         # `[cases + 1]` row where each case starts, then the past-the-end row.
         self._offsets = np.append(starts, len(events)).astype(np.int64)
+        # `[cases]` id of each case, in log order.
+        self._case_ids = cases[starts]
+        shortest = events[SHORTEST_PREFIX_LENGTH].to_numpy(np.int64)
+        # `[cases]` length of each case's shortest scored prefix.
+        self._shortest_lengths = shortest[starts]
+        if np.any(self._shortest_lengths < 1) or np.any(
+            shortest != self._shortest_lengths[ragged.ids(self._offsets)]
+        ):
+            raise ValueError('Each case needs one shortest scored prefix length of at least 1')
+        self._events = events.drop(columns=SHORTEST_PREFIX_LENGTH)
 
     def __len__(self) -> int:
         """How many events the log holds."""
@@ -92,18 +114,14 @@ class Log:
         """`[cases + 1]` int64 rows where each case starts."""
         return self._offsets.copy()
 
-    def prefix_refs(self, *, shortest_lengths: np.ndarray | None = None) -> list[PrefixRef]:
-        """Reference the prefixes of this log.
-
-        Args:
-            shortest_lengths: `[cases]` the length of each case's shortest prefix, in case order.
-                1 for every case when None.
+    def prefix_refs(self) -> list[PrefixRef]:
+        """Reference the scored prefixes of this log, in log order.
 
         Returns:
-            list[PrefixRef]: Every prefix at least as long as its case's shortest and shorter than
-            its case.
+            list[PrefixRef]: Every prefix at least as long as its case's shortest scored prefix
+            and shorter than its case.
         """
-        case, length = self._prefix_positions(shortest_lengths)
+        case, length = self._prefix_positions()
         return [
             PrefixRef(case_id=CaseId(case_id), length=int(prefix_length))
             for case_id, prefix_length in zip(self._case_ids[case], length, strict=True)
@@ -116,7 +134,7 @@ class Log:
             tuple[np.ndarray, np.ndarray]: `(starts, stops)`, each `[prefixes]` int64: the first
             and the past-the-end row of each suffix in `events()`.
         """
-        case, length = self._prefix_positions(None)
+        case, length = self._prefix_positions()
         return self._offsets[case] + length, self._offsets[case + 1]
 
     def batch(self, prefix_refs: Sequence[PrefixRef]) -> PrefixBatch:
@@ -158,20 +176,14 @@ class Log:
         start, stop = self._suffix_bounds(prefix_ref)
         return stop - start
 
-    def _prefix_positions(
-        self, shortest_lengths: np.ndarray | None
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Every prefix as arrays, in the order of `prefix_refs`.
+    def _prefix_positions(self) -> tuple[np.ndarray, np.ndarray]:
+        """Every scored prefix as arrays, in the order of `prefix_refs`.
 
         Returns:
             tuple[np.ndarray, np.ndarray]: `(case, length)`, each `[prefixes]` int64: the index of
             the prefix's case and the events of the prefix.
         """
-        shortest = (
-            np.ones(len(self._case_ids), np.int64)
-            if shortest_lengths is None
-            else (np.asarray(shortest_lengths, dtype=np.int64))
-        )
+        shortest = self._shortest_lengths
         counts = np.clip(np.diff(self._offsets) - shortest, a_min=0, a_max=None)
         prefix_offsets = ragged.offsets(counts)
         case = ragged.ids(prefix_offsets)

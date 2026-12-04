@@ -1,14 +1,11 @@
 import dataclasses
 import pathlib
-from collections.abc import Sequence
 from typing import Self
 
-import numpy as np
 import pandas as pd
 import pyarrow as pa
 
 from pseval import artifact
-from pseval import log as log_lib
 from pseval import provenance as provenance_lib
 from pseval.metrics import catalog
 from pseval.scoring import summary as summary_lib
@@ -42,25 +39,15 @@ class ScoresWriter(artifact.ArtifactWriter):
         super().__init__(path=path, provenance=provenance, schema=SCHEMA)
         self._buffered: list[pd.DataFrame] = []
 
-    def write(
-        self,
-        prefix_refs: Sequence[log_lib.PrefixRef],
-        suffix_lengths: np.ndarray,
-        metrics: pd.DataFrame,
-    ) -> None:
+    def write(self, rows: pd.DataFrame) -> None:
         """Append scored prefixes, one row each.
 
         A block is written once at least `_BLOCK_ROWS` rows are buffered.
 
         Args:
-            prefix_refs: The scored prefixes.
-            suffix_lengths: `[prefixes]` the length of each prefix's observed suffix.
-            metrics: One row per prefix, one column per `METRIC_NAMES` entry.
+            rows: One row per prefix, holding every `SCHEMA` column, as `Scorer.score` returns.
         """
-        keys = pd.DataFrame(
-            artifact.encode_prefix_refs(prefix_refs) | {'suffix_length': np.asarray(suffix_lengths)}
-        )
-        self._buffered.append(pd.concat([keys, metrics.reset_index(drop=True)], axis=1))
+        self._buffered.append(rows)
         if sum(map(len, self._buffered)) >= self._BLOCK_ROWS:
             self._flush()
 

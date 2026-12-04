@@ -30,27 +30,18 @@ def validate(
             checks of `pseval.model.sampling.forecast_batches`, such as the benchmark's length cap.
     """
     log = benchmark.validation
-    prefix_refs = log.prefix_refs()
-
     # Score batch by batch, so only one batch of samples is held in memory
-    scored_batches = []
-    for batch in sampling.forecast_batches(
-        model=model,
-        log=log,
-        prefix_refs=prefix_refs,
-        num_samples=num_samples,
-        max_suffix_length=benchmark.max_suffix_length,
-        batch_size=batch_size,
-    ):
-        scored = [forecast.prefix_ref for forecast in batch]
-        keys = pd.DataFrame(
-            {
-                'prefix_length': [prefix_ref.length for prefix_ref in scored],
-                'suffix_length': [log.suffix_length(prefix_ref) for prefix_ref in scored],
-            }
+    scored_batches = [
+        benchmark.scorer.score(log=log, forecasts=batch)
+        for batch in sampling.forecast_batches(
+            model=model,
+            log=log,
+            prefix_refs=log.prefix_refs(),
+            num_samples=num_samples,
+            max_suffix_length=benchmark.max_suffix_length,
+            batch_size=batch_size,
         )
-        metrics = benchmark.scorer.score(log=log, forecasts=batch)
-        scored_batches.append(pd.concat([keys, metrics], axis=1))
+    ]
     return summary_lib.summarize(
         frame=pd.concat(scored_batches, ignore_index=True), names=list(catalog.METRIC_NAMES)
     )

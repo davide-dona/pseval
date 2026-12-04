@@ -1,7 +1,5 @@
 from collections.abc import Iterator, Sequence
 
-import numpy as np
-
 from pseval import log as log_lib
 from pseval.model import forecast as forecast_lib
 from pseval.model import protocol
@@ -34,19 +32,18 @@ def forecast_batches(
 
     Raises:
         ValueError: On `num_samples` below two, a forecast count or order other than the batch's
-            prefixes, a wrong sample count, a sample longer than `max_suffix_length`, or a
-            negative or non-finite time.
+            prefixes, a wrong sample count, or a sample longer than `max_suffix_length`.
     """
     # Every metric compares samples with each other, so it needs at least two.
     if num_samples < 2:
         raise ValueError('Every metric needs at least two samples per prefix')
-    
+
     # Sort the prefixes by length so that the model can batch them efficiently.
     ordered = sorted(prefix_refs, key=lambda prefix_ref: prefix_ref.length)
-    
+
     for start in range(0, len(ordered), batch_size):
         batch_refs = ordered[start : start + batch_size]
-        # Gather the observed events of the batch, nothing past each prefix's last
+        # Build the prefixes from the log
         prefixes = log.batch(batch_refs)
         # Sample the batch
         forecasts = model.sample(prefixes, num_samples)
@@ -71,7 +68,7 @@ def _check_forecast(
     num_samples: int,
     max_suffix_length: int,
 ) -> None:
-    """Check that one forecast answers `prefix_ref` with well-formed samples.
+    """Check that one forecast answers `prefix_ref` as requested.
 
     Args:
         prefix_ref: The prefix the model was asked about.
@@ -80,8 +77,8 @@ def _check_forecast(
         max_suffix_length: The most events a sample may hold.
 
     Raises:
-        ValueError: If the forecast answers another prefix, holds another sample count, holds a
-            sample longer than `max_suffix_length`, or holds a negative or non-finite time.
+        ValueError: If the forecast answers another prefix, holds another sample count, or holds
+            a sample longer than `max_suffix_length`.
     """
     if forecast.prefix_ref != prefix_ref:
         raise ValueError(f'The forecast of {prefix_ref} answers {forecast.prefix_ref}')
@@ -89,6 +86,3 @@ def _check_forecast(
         raise ValueError(f'{prefix_ref} has {len(forecast)} samples instead of {num_samples}')
     if forecast.lengths.max() > max_suffix_length:
         raise ValueError(f'{prefix_ref} has a sample longer than the cap of {max_suffix_length}')
-    minutes = forecast.inter_event_minutes
-    if not np.isfinite(minutes).all() or (minutes < 0).any():
-        raise ValueError(f'{prefix_ref} has a negative or non-finite sample time')

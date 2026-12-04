@@ -1,14 +1,7 @@
-import pandas as pd
-
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.metrics import catalog
 from pseval.scoring import store as scoring_store
 from pseval.scoring import summary as summary_lib
-
-
-def _bucket_skill(model: pd.DataFrame, reference: pd.DataFrame) -> pd.DataFrame:
-    names = list(catalog.PROPER_METRIC_NAMES)
-    return pd.concat([model[['prefixes']], 1.0 - model[names] / reference[names]], axis=1)
 
 
 def skill(scores: scoring_store.Scores, benchmark: benchmark_lib.Benchmark) -> summary_lib.Summary:
@@ -33,15 +26,6 @@ def skill(scores: scoring_store.Scores, benchmark: benchmark_lib.Benchmark) -> s
     scores.provenance.require_benchmark_digest(benchmark.digest)
     reference = scoring_store.Scores.read(benchmark_lib.reference_scores_path(benchmark))
     names = list(catalog.PROPER_METRIC_NAMES)
-    model_means = summary_lib.summarize(frame=scores.frame, names=names)
-    reference_means = summary_lib.summarize(frame=reference.frame, names=names)
-    return summary_lib.Summary(
-        prefixes=model_means.prefixes,
-        overall=1.0 - model_means.overall / reference_means.overall,
-        by_prefix_length=_bucket_skill(
-            model=model_means.by_prefix_length, reference=reference_means.by_prefix_length
-        ),
-        by_suffix_length=_bucket_skill(
-            model=model_means.by_suffix_length, reference=reference_means.by_suffix_length
-        ),
+    return summary_lib.summarize(frame=scores.frame, names=names).skill(
+        summary_lib.summarize(frame=reference.frame, names=names)
     )

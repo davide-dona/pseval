@@ -2,7 +2,8 @@
 
 Metrics score each forecast of a given prefix, represented by its samples, against the single
 observed suffix. `Scorer` scores batches of a split's `Forecast`s in memory, joining each with its
-prefix's activities and observed suffix as a `Pairing`; file handling belongs to `generation` and
+prefix's activities and observed suffix as a `Pairing`, and returns scores-file rows: the prefix
+keys, the observed suffix length, then every metric. File handling belongs to `generation` and
 `scoring`. In shape comments, `K` counts a prefix's samples. Every per-prefix input holds `K + 1`
 rows, the samples then the observed suffix last.
 
@@ -10,12 +11,12 @@ rows, the samples then the observed suffix last.
 
 | Module | Owns |
 | --- | --- |
-| `scorer.py` | `Scorer`: the vocabulary, Declare models, and kernel fitted on train, save, load, and batch scoring. |
+| `scorer.py` | `Scorer`: the vocabulary, Declare models, and kernel fitted on train, save, load, and batch scoring into scores rows. |
 | `vocabulary.py` | `Vocabulary` and `UNK`: the train activities and `encode`, which codes names by their vocabulary index and any other name as `UNK`. |
 | `metric.py` | `Metric` and `MetricFamily`: a scores column and the definition function computing a family of them. |
 | `catalog.py` | `FAMILIES`, and `METRIC_NAMES` and `PROPER_METRIC_NAMES` derived from it. |
 | `inputs.py` | `Pairing`, a prefix and its `K + 1` suffixes in vocabulary codes and flat arrays, and `MetricInputs`: a pairing and the values its metrics share. |
-| `definitions/` | One module per metric family: its function, mapping `MetricInputs` to its columns, and its `FAMILY`. |
+| `definitions/` | One module per metric family: its function, mapping `MetricInputs` to a tuple of its column values in `FAMILY` order, and its `FAMILY`, the only place a column is named. |
 | `functions/` | Pure numeric helpers: scoring rules and randomized PIT. |
 | `signature.py` | `SignatureKernel` and `Paths`: vectorized path embedding, train calibration, and batched Gram matrices. |
 
@@ -45,7 +46,7 @@ rows, the samples then the observed suffix last.
   codes every activity outside it as `UNK` on all sides, the prefix, the observed suffix, and each
   sample, so a sampled unseen name scores like an observed one. A code is a kernel axis, so the
   axes stay fixed.
-- The hard Declare model is mined at the spec's thresholds and only decides full conformance.
+- The hard Declare model is mined at the protocol's thresholds and only decides full conformance.
   The soft model holds every rule some train trace witnesses, hard rules included, at
   confidence 0; the support score forecasts each rule's non-vacuous satisfaction per prefix.
   Rules the prefix already decides are scored too: every sample agrees with the observation on

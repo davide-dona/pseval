@@ -9,6 +9,7 @@ import declarray
 import numpy as np
 import pandas as pd
 
+from pseval import artifact
 from pseval import log as log_lib
 from pseval.metrics import catalog, signature, vocabulary
 from pseval.metrics import inputs as inputs_lib
@@ -22,8 +23,8 @@ class Scorer:
     Attributes:
         vocabulary: The train activities, which name the kernel axes, and `UNK`, which every
             other activity is scored as.
-        hard: The Declare model mined on train at the spec's thresholds, on activity names, whose
-            rules full conformance checks.
+        hard: The Declare model mined on train at the protocol's thresholds, on activity names,
+            whose rules full conformance checks.
         soft: Every Declare rule witnessed in some train trace, whose non-vacuous satisfaction the
             support score forecasts.
         kernel: The signature kernel calibrated on train.
@@ -133,21 +134,32 @@ class Scorer:
             forecasts: The forecasts to score.
 
         Returns:
-            pd.DataFrame: One row per forecast in input order, one float64 column per
-            `METRIC_NAMES` entry.
+            pd.DataFrame: One scores row per forecast in input order: the `artifact.PREFIX_FIELDS`
+            columns, the int64 `suffix_length` of the observed suffix, then one float64 column
+            per `METRIC_NAMES` entry.
         """
+        pairings = [self._pairing(log=log, forecast=forecast) for forecast in forecasts]
         batch = inputs_lib.MetricInputs.of_batch(
-            [self._pairing(log=log, forecast=forecast) for forecast in forecasts],
+            pairings,
             hard_checker=self.hard_checker,
             soft_checker=self.soft_checker,
             kernel=self.kernel,
             alphabet=self.vocabulary.names,
         )
-        return pd.DataFrame(
+        keys = pd.DataFrame(
+            artifact.encode_prefix_refs([pairing.prefix_ref for pairing in pairings])
+            | {
+                'suffix_length': np.fromiter(
+                    (pairing.lengths[-1] for pairing in pairings), np.int64, len(pairings)
+                )
+            }
+        )
+        metrics = pd.DataFrame(
             [catalog.score_prefix(inputs) for inputs in batch],
             columns=list(catalog.METRIC_NAMES),
             dtype=np.float64,
         )
+        return pd.concat([keys, metrics], axis=1)
 
     def _pairing(self, log: log_lib.Log, forecast: forecast_lib.Forecast) -> inputs_lib.Pairing:
         """Join one forecast with its prefix and observed suffix from `log`, all in codes."""

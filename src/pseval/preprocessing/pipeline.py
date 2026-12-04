@@ -3,16 +3,17 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from pseval.benchmark import spec as spec_lib
+from pseval import log as log_lib
+from pseval.benchmark import recipe as recipe_lib
 from pseval.preprocessing import filters
 from pseval.preprocessing import split as split_lib
 
 
-def read_original(spec: spec_lib.DatasetSpec, path: pathlib.Path) -> pd.DataFrame:
+def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame:
     """Read an original log, renaming its structural columns to the canonical ones.
 
     Args:
-        spec: The dataset's spec, naming the original log's structural columns.
+        source: How to read the original log, naming its structural columns.
         path: The original log, a CSV file.
 
     Returns:
@@ -20,21 +21,21 @@ def read_original(spec: spec_lib.DatasetSpec, path: pathlib.Path) -> pd.DataFram
         columns as pandas infers them, and the timestamp parsed.
 
     Raises:
-        ValueError: If a column other than the spec's structural ones already holds a canonical
+        ValueError: If a column other than the source's structural ones already holds a canonical
             name, which the renaming would duplicate.
     """
     log = pd.read_csv(
         path,
-        sep=spec.separator,
-        dtype=dict.fromkeys([spec.case_column, *spec.text_columns], str),
+        sep=source.separator,
+        dtype=dict.fromkeys([source.case_column, *source.text_columns], str),
     )
     renaming = {
-        spec.case_column: 'case_id',
-        spec.activity_column: 'activity',
-        spec.resource_column: 'resource',
-        spec.timestamp_column: 'timestamp',
+        source.case_column: 'case_id',
+        source.activity_column: 'activity',
+        source.resource_column: 'resource',
+        source.timestamp_column: 'timestamp',
     }
-    canonical = {*renaming.values(), 'inter_event_minutes'}
+    canonical = {*renaming.values(), 'inter_event_minutes', log_lib.SHORTEST_PREFIX_LENGTH}
     clashing = sorted(canonical.intersection(log.columns.difference(list(renaming))))
     if clashing:
         raise ValueError(f'The original log already has the canonical columns {clashing}')
@@ -43,21 +44,21 @@ def read_original(spec: spec_lib.DatasetSpec, path: pathlib.Path) -> pd.DataFram
     return log
 
 
-def length_cutoff(spec: spec_lib.DatasetSpec, log: pd.DataFrame) -> int:
+def length_cutoff(protocol: recipe_lib.Protocol, log: pd.DataFrame) -> int:
     """The case length above which a case is dropped, also the most events a sample may hold.
 
     Args:
-        spec: The dataset's spec.
+        protocol: The protocol, setting the length percentile.
         log: The original log as read.
 
     Returns:
         int: The `max_length_percentile` of case lengths in events, rounded up.
     """
-    return int(np.ceil(np.percentile(filters.case_lengths(log), spec.max_length_percentile)))
+    return int(np.ceil(np.percentile(filters.case_lengths(log), protocol.max_length_percentile)))
 
 
 def split_log(
-    spec: spec_lib.DatasetSpec, log: pd.DataFrame, *, max_length: int
+    protocol: recipe_lib.Protocol, log: pd.DataFrame, *, max_length: int
 ) -> split_lib.OutOfTimeSplit:
     """Filter, sort, and split an original log.
 
@@ -67,7 +68,7 @@ def split_log(
     inter-event minutes, and splits it out of time.
 
     Args:
-        spec: The dataset's spec.
+        protocol: The protocol, setting the filter percentiles and the split.
         log: The original log as read by `read_original`.
         max_length: The case length cutoff, from `length_cutoff` on the same log.
 
@@ -75,7 +76,7 @@ def split_log(
         split_lib.OutOfTimeSplit: The split of the kept cases.
     """
     max_duration_days = float(
-        np.percentile(filters.case_durations(log), spec.max_duration_percentile)
+        np.percentile(filters.case_durations(log), protocol.max_duration_percentile)
     )
     log = filters.drop_outlier_cases(
         log, max_duration_days=max_duration_days, max_length=max_length
@@ -83,14 +84,14 @@ def split_log(
 
     # Drop the cases starting too late to be seen finishing, so the test cases are not truncated
     min_observed_days = float(
-        np.percentile(filters.case_durations(log), spec.min_observed_duration_percentile)
+        np.percentile(filters.case_durations(log), protocol.min_observed_duration_percentile)
     )
     log = filters.drop_cases_starting_late(log, min_observed_days=min_observed_days)
 
     # Split the log out of time
     return split_lib.out_of_time_split(
         split_lib.add_inter_event_minutes(split_lib.sort_log(log)),
-        validation_fraction=spec.validation_fraction,
-        test_fraction=spec.test_fraction,
-        seed=spec.split_seed,
+        validation_fraction=protocol.validation_fraction,
+        test_fraction=protocol.test_fraction,
+        seed=protocol.split_seed,
     )

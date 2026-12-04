@@ -3,18 +3,14 @@ from pseval.metrics import metric as metric_lib
 from pseval.metrics.functions import scoring_rules
 
 
-def support(inputs: inputs_lib.MetricInputs) -> dict[str, float]:
-    """The support columns of one inputs."""
+def support(inputs: inputs_lib.MetricInputs) -> tuple[float, ...]:
+    """The support columns of one inputs, in `FAMILY` order."""
     witnesses = inputs.soft_witnesses
-    return {
-        'declare_support_brier': float(
-            scoring_rules.fair_brier(witnesses[:-1], witnesses[-1]).mean()
-        )
-    }
+    return (float(scoring_rules.fair_brier(witnesses[:-1], witnesses[-1]).mean()),)
 
 
 FAMILY = metric_lib.MetricFamily(
     name='support',
-    metrics=(metric_lib.Metric(name=metric_lib.MetricName('declare_support_brier'), proper=True),),
+    metrics=(metric_lib.Metric(name='declare_support_brier', proper=True),),
     compute=support,
 )

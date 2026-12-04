@@ -1,11 +1,7 @@
 import dataclasses
 from collections.abc import Callable
-from typing import NewType
 
 from pseval.metrics import inputs as inputs_lib
-
-# The name of a metric, its column in the scores file.
-MetricName = NewType('MetricName', str)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -18,7 +14,7 @@ class Metric:
             ranked on. Every other metric is a diagnostic and never ranks.
     """
 
-    name: MetricName
+    name: str
     proper: bool = False
 
 
@@ -29,12 +25,12 @@ class MetricFamily:
     Attributes:
         name: The family name, the module of `pseval.metrics.definitions` that defines it.
         metrics: The family's metrics, in scores file column order.
-        compute: Maps one prefix's inputs to the value of every metric, by metric name.
+        compute: Maps one prefix's inputs to the value of every metric, in `metrics` order.
     """
 
     name: str
     metrics: tuple[Metric, ...]
-    compute: Callable[[inputs_lib.MetricInputs], dict[str, float]]
+    compute: Callable[[inputs_lib.MetricInputs], tuple[float, ...]]
 
     def values(self, inputs: inputs_lib.MetricInputs) -> list[float]:
         """Compute the family's metrics for one prefix.
@@ -46,10 +42,11 @@ class MetricFamily:
             list[float]: One value per metric, in `metrics` order.
 
         Raises:
-            KeyError: If `compute` names other values than `metrics`.
+            ValueError: If `compute` returns another number of values than `metrics` holds.
         """
         values = self.compute(inputs)
-        names = [metric.name for metric in self.metrics]
-        if set(values) != set(names):
-            raise KeyError(f'The {self.name} family computes {sorted(values)}, not {names}')
-        return [float(values[name]) for name in names]
+        if len(values) != len(self.metrics):
+            raise ValueError(
+                f'The {self.name} family computes {len(values)} values, not {len(self.metrics)}'
+            )
+        return [float(value) for value in values]

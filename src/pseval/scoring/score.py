@@ -4,7 +4,6 @@ import os
 import pathlib
 from concurrent import futures
 
-import numpy as np
 import pandas as pd
 import torch
 import tqdm
@@ -50,30 +49,9 @@ def _init_worker(
     )
 
 
-@dataclasses.dataclass(frozen=True, eq=False)
-class _ScoredBlock:
-    """The scores of one block of a generations file."""
-
-    prefix_refs: list[log_lib.PrefixRef]
-    # [prefixes] The length of each prefix's observed suffix.
-    suffix_lengths: np.ndarray
-    # One row per prefix, one column per metric.
-    metrics: pd.DataFrame
-
-
-def _score_block(index: int) -> _ScoredBlock:
+def _score_block(index: int) -> pd.DataFrame:
     """Score one block of the generations file, one scores row per prefix."""
-    test, forecasts = _worker.test, _worker.generations.read_block(index)
-    prefix_refs = [forecast.prefix_ref for forecast in forecasts]
-    return _ScoredBlock(
-        prefix_refs=prefix_refs,
-        suffix_lengths=np.fromiter(
-            (test.suffix_length(prefix_ref) for prefix_ref in prefix_refs),
-            np.int64,
-            len(prefix_refs),
-        ),
-        metrics=_worker.scorer.score(log=test, forecasts=forecasts),
-    )
+    return _worker.scorer.score(log=_worker.test, forecasts=_worker.generations.read_block(index))
 
 
 def score(
@@ -124,17 +102,13 @@ def score(
             initializer=_init_worker,
             initargs=(
                 generations,
-                benchmark_lib.read_test_set(benchmark).log,
+                benchmark_lib.read_test_split(benchmark),
                 benchmark.scorer,
                 processes,
             ),
         ) as executor,
     ):
         for block in executor.map(_score_block, range(num_blocks)):
-            writer.write(
-                prefix_refs=block.prefix_refs,
-                suffix_lengths=block.suffix_lengths,
-                metrics=block.metrics,
-            )
-            progress.update(len(block.prefix_refs))
+            writer.write(block)
+            progress.update(len(block))
     return path

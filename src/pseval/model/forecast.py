@@ -15,8 +15,8 @@ class Suffix:
 
     Attributes:
         activities: `[L]` the activity name of each event.
-        inter_event_minutes: `[L]` float64 minutes before each activity, from the previous event
-            and, for the first, from the last prefix event.
+        inter_event_minutes: `[L]` float64 finite, non-negative minutes before each activity,
+            from the previous event and, for the first, from the last prefix event.
     """
 
     activities: np.ndarray
@@ -38,8 +38,8 @@ class Forecast:
     Attributes:
         prefix_ref: The prefix the samples continue.
         activities: `[E]` the activity name of every event of every sample, sample after sample.
-        inter_event_minutes: `[E]` float64 minutes before each event, from the previous event of
-            its sample and, for a sample's first, from the last prefix event.
+        inter_event_minutes: `[E]` float64 finite, non-negative minutes before each event, from
+            the previous event of its sample and, for a sample's first, from the last prefix event.
         offsets: `[K + 1]` int64 event where each sample starts, then the past-the-end event.
         truncated: `[K]` whether the model closed each sample at the length cap without ending
             it. No sample is truncated when None.
@@ -189,7 +189,8 @@ def _events(
         object array and the `[N]` float64 times.
 
     Raises:
-        ValueError: If the names do not form one dimension or the times do not match them.
+        ValueError: If the names do not form one dimension, the times do not match them, or a
+            time is negative or non-finite.
     """
     names = np.asarray(activities, dtype=object)
     if names.ndim != 1:
@@ -197,4 +198,6 @@ def _events(
     minutes = np.asarray(inter_event_minutes, dtype=np.float64)
     if minutes.shape != names.shape:
         raise ValueError('Events need one inter-event time per activity')
+    if not np.isfinite(minutes).all() or (minutes < 0).any():
+        raise ValueError('Inter-event times are finite and non-negative')
     return names, minutes

@@ -2,60 +2,57 @@ import pathlib
 import tempfile
 
 from pseval import log as log_lib
-from pseval import provenance as provenance_lib
 from pseval.benchmark import benchmark as benchmark_lib
-from pseval.benchmark import spec as spec_lib
+from pseval.benchmark import recipe as recipe_lib
 from pseval.generation import generate
 from pseval.metrics import scorer as scorer_lib
-from pseval.preprocessing import pipeline
-from pseval.scoring import reference, score
+from pseval.preprocessing import pipeline, reference
+from pseval.scoring import score
 
 
 def build(
-    spec: spec_lib.DatasetSpec,
+    recipe: recipe_lib.Recipe,
     log_path: str | pathlib.Path,
-    root: str | pathlib.Path,
+    directory: str | pathlib.Path,
     *,
     workers: int | None = None,
 ) -> benchmark_lib.Benchmark:
-    """Build a benchmark under a local root, its reference scores included.
+    """Build a benchmark directory from an original log, its reference scores included.
 
     Args:
-        spec: The dataset's spec.
-        log_path: The log the benchmark is built from, a CSV file.
-        root: The local root; the benchmark is written to `root/<dataset>/`, the layout
-            `load_benchmark(dataset, root=root)` reads.
+        recipe: The benchmark's name, how to read its log, and its protocol.
+        log_path: The original log the benchmark is built from, a CSV file.
+        directory: The benchmark directory to create, which `Benchmark.from_directory` opens.
         workers: Scoring processes for the reference, as `score` defaults them when None.
 
     Returns:
         benchmark_lib.Benchmark: The benchmark just built.
 
     Raises:
-        FileExistsError: If `root/<dataset>/` exists.
-        ValueError: If the log is not the one `spec` names.
+        FileExistsError: If `directory` exists.
+        ValueError: If the log's digest is not the recipe's `source.log_digest`.
     """
-    log_path, root = pathlib.Path(log_path), pathlib.Path(root)
-    if provenance_lib.digest(log_path) != spec.log_digest:
-        raise ValueError(f'{log_path} is not the {spec.name} log')
+    log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
+    if recipe_lib.log_digest(log_path) != recipe.source.log_digest:
+        raise ValueError(f'{log_path} is not the log the {recipe.name} recipe names')
 
     # Filter and split the log, then fit the scorer on train.
-    log = pipeline.read_original(spec=spec, path=log_path)
-    max_length = pipeline.length_cutoff(spec=spec, log=log)
-    split = pipeline.split_log(spec=spec, log=log, max_length=max_length)
-    train = log_lib.Log(split.train)
+    protocol = recipe.protocol
+    log = pipeline.read_original(source=recipe.source, path=log_path)
+    max_length = pipeline.length_cutoff(protocol=protocol, log=log)
+    split = pipeline.split_log(protocol=protocol, log=log, max_length=max_length)
     scorer = scorer_lib.Scorer.fit(
-        train=train,
-        declare_hard_min_support=spec.declare_hard_min_support,
-        declare_hard_min_confidence=spec.declare_hard_min_confidence,
-        declare_max_cardinality=spec.declare_max_cardinality,
+        train=log_lib.Log(split.train),
+        declare_hard_min_support=protocol.declare_hard_min_support,
+        declare_hard_min_confidence=protocol.declare_hard_min_confidence,
+        declare_max_cardinality=protocol.declare_max_cardinality,
     )
     benchmark = benchmark_lib.write(
-        root=root,
-        spec=spec,
+        directory=directory,
+        recipe=recipe,
         train=split.train,
         validation=split.validation,
         test=split.test,
-        shortest_prefix_lengths=split.shortest_prefix_lengths,
         # A prefix holds at least one event, so a suffix holds at most one less than its case.
         max_suffix_length=max_length - 1,
         scorer=scorer,
@@ -65,7 +62,7 @@ def build(
     # kept.
     with tempfile.TemporaryDirectory() as temporary:
         generations = generate.generate(
-            model=reference.Unconditional(benchmark.train, seed=reference.SEED),
+            model=reference.Unconditional(train=benchmark.train, seed=reference.SEED),
             benchmark=benchmark,
             path=pathlib.Path(temporary) / 'generations.parquet',
             model_name='unconditional',

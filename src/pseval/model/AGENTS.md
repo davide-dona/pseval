@@ -16,3 +16,4 @@ The model boundary: what a model is handed, what it must return, and the checks 
 - A model owns its randomness: `sample` takes no seed, so a model seeds its own generator when it is built, as for training.
 - A `Forecast` stores its `K` samples one after another in flat arrays: `activities` and float64 `inter_event_minutes` with one entry per event, and `[K + 1]` `offsets`, so that sample `k` is events `offsets[k]:offsets[k + 1]`. Downstream code works on these arrays directly. 
 - A model builds a forecast with `Forecast.from_suffixes` from separate samples, or `Forecast.from_padded` from `[K, L]` padded arrays, and `forecast[k]` returns sample `k` as a `Suffix` view.
+- A `Suffix` or `Forecast` checks its own data when built: it rejects negative or non-finite inter-event times. `forecast_batches` checks each forecast against its request: the prefix it answers, its sample count, and the length cap.

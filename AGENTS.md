@@ -20,13 +20,14 @@ No need to add retrocompatibility, benchmarks will be regenerated from scratch o
 
 - pseval names the files inside a benchmark directory, and nothing else: the caller chooses every
   location. Never hardcode a root, a default output folder, or an environment variable.
-- Every destination path is a required argument with no default. The one optional location is
-  `load_benchmark(root=None)`, which means download from the Hugging Face Hub.
+- Every destination path is a required argument with no default. The only location pseval does
+  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)`; every
+  local benchmark is opened or built through a required `directory`.
 - A public entry point (exported from `pseval` or `pseval.preprocessing`) takes
   `str | pathlib.Path` and converts it once at its top with `pathlib.Path(...)`. Internal functions
   take `pathlib.Path` only.
 - Name a path argument after what it points at: `path` for the one file a function reads or
-  writes, `root` for a directory holding benchmarks, and a specific noun such as `generations` or
+  writes, `directory` for one benchmark directory, and a specific noun such as `generations` or
   `log_path` when a function takes several.
 
 ## Task Routing
@@ -35,10 +36,10 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| The split a model reads, its structural columns, and its prefixes: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
+| The split a model reads, its structural columns, its scored prefixes and their `shortest_prefix_length` column: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
 | Model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
-| Dataset specs, the benchmark directory format, its digest, loading, and the test set | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
-| Log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
+| Recipes (`Source`, `Protocol`), the benchmark directory format, its digest, the split format, Hub and local loading, and the gated test split | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
+| Reading an original log, log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
 | The flat arrays-with-offsets layout every vectorized forecast, pairing, and path uses | `src/pseval/ragged.py` |
 | Artifact provenance (the model and digests an artifact comes from) and file digests (`digest`, `digest_files`) | `src/pseval/provenance.py` |
 | Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
@@ -46,4 +47,6 @@ Read the most specific guide before changing files in its scope.
 | Metric definitions, the vocabulary and `UNK`, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
 | The scores file, summaries, skill, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
 
-See [`README.md`](README.md) for the user-facing workflow.
+User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
+change to the public API, the protocol, or the benchmark format updates its page in the same
+change; the docs explain usage and never restate the contracts of these guides.

@@ -11,7 +11,7 @@ from pseval import provenance as provenance_lib
 from pseval.model import forecast as forecast_lib
 
 # The generations file: one row per test prefix; samples are nested as a list of structs, each
-# holding one suffix's activity names, float64 inter-event minutes, and truncation flag. 
+# holding one suffix's activity names, float64 inter-event minutes, and truncation flag.
 # Observed suffixes are not stored: scoring reads them from the benchmark.
 SCHEMA = pa.schema(
     [

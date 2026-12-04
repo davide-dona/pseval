@@ -3,6 +3,8 @@ import dataclasses
 import numpy as np
 import pandas as pd
 
+from pseval import log as log_lib
+
 
 def sort_log(log: pd.DataFrame) -> pd.DataFrame:
     """Order a log by case start time, and the events of a case by their own timestamp.
@@ -36,21 +38,21 @@ def add_inter_event_minutes(log: pd.DataFrame) -> pd.DataFrame:
 
 @dataclasses.dataclass(frozen=True)
 class OutOfTimeSplit:
-    """A log split out of time, every split a row subset of the log.
+    """A log split out of time, every split the rows of some cases of the log with the
+    `log_lib.SHORTEST_PREFIX_LENGTH` column added.
 
     Attributes:
-        train: The cases finished before the separation and not drawn for validation.
-        validation: A seeded random sample of the cases finished before the separation.
-        test: The cases still running at the separation.
-        shortest_prefix_lengths: The length of each test case's shortest scored prefix, indexed by
-            case: on a case started before the separation the first prefix reaching past it, and
-            1 on every other case.
+        train: The cases finished before the separation and not drawn for validation, every
+            prefix scored.
+        validation: A seeded random sample of the cases finished before the separation, every
+            prefix scored.
+        test: The cases still running at the separation. On a case started before the separation
+            the shortest scored prefix is the first reaching past it, on every other case 1.
     """
 
     train: pd.DataFrame
     validation: pd.DataFrame
     test: pd.DataFrame
-    shortest_prefix_lengths: pd.Series
 
 
 def out_of_time_split(
@@ -70,7 +72,7 @@ def out_of_time_split(
         seed: Seed choosing the validation cases.
 
     Returns:
-        The three splits and the shortest scored prefix length of every test case.
+        The three splits, each with its shortest scored prefix lengths.
     """
     # Get the start and stop timestamps of every case, indexed by case id in sorted order.
     edges = log.groupby('case_id')['timestamp'].agg(['min', 'max'])
@@ -84,7 +86,7 @@ def out_of_time_split(
 
     # The train cases are those finishing before the first test case's start
     train_cases = stops_ts.index[stops_ts.values < separation_ts]
-    train = log[log['case_id'].isin(train_cases)]
+    train = log[log['case_id'].isin(train_cases)].assign(**{log_lib.SHORTEST_PREFIX_LENGTH: 1})
 
     # The test cases are those still running at the separation, including the crossing ones
     # ranked before the first test case.
@@ -94,7 +96,10 @@ def out_of_time_split(
     crossing = test_cases.difference(ranked.index[first_test_case:])
     test = log[log['case_id'].isin(test_cases)]
     shortest_prefix_lengths = _shortest_prefix_lengths(
-        test, separation_ts=separation_ts, crossing=crossing
+        split=test, separation_ts=separation_ts, crossing=crossing
+    )
+    test = test.assign(
+        **{log_lib.SHORTEST_PREFIX_LENGTH: test['case_id'].map(shortest_prefix_lengths)}
     )
 
     # The validation cases are a seeded random sample of the train cases.
@@ -109,7 +114,6 @@ def out_of_time_split(
         train=train[~train['case_id'].isin(validation_cases)],
         validation=train[train['case_id'].isin(validation_cases)],
         test=test,
-        shortest_prefix_lengths=shortest_prefix_lengths,
     )
 
 

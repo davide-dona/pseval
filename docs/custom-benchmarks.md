@@ -1,0 +1,68 @@
+# Custom benchmarks
+
+You can build a benchmark from any event log stored as a CSV file, with the same protocol as the
+published ones. A build reads a **recipe**: the benchmark's name, a `Source` that says how to read
+the log, and a `Protocol` that says how to filter and split it. The resulting directory works
+with every pseval function exactly like a published benchmark.
+
+## Write a recipe
+
+```python
+import pseval
+
+recipe = pseval.Recipe(
+    name='mylog',
+    source=pseval.Source(
+        log_digest=pseval.log_digest('logs/mylog.csv'),
+        separator=',',
+        case_column='Case ID',
+        activity_column='Activity',
+        resource_column='Resource',
+        timestamp_column='Complete Timestamp',
+    ),
+    protocol=pseval.Protocol(),
+)
+```
+
+`Source` describes the original CSV file:
+
+| Field | Meaning |
+| --- | --- |
+| `log_digest` | The SHA-256 digest of the file, from `pseval.log_digest(path)`. A build refuses any other file, so a recipe always names one exact log. |
+| `separator` | The CSV field separator. |
+| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns renamed to `case_id`, `activity`, `resource`, and `timestamp`. |
+| `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. Empty by default. |
+
+The original log may not already hold a column named `case_id`, `activity`, `resource`,
+`timestamp`, `inter_event_minutes`, or `shortest_prefix_length` besides the four it renames.
+
+`Protocol()` is the pseval protocol, the one every published benchmark uses. Change a field
+only if you mean to evaluate under a different protocol; [Protocol](protocol.md) explains what
+each one controls.
+
+## Build and open
+
+```python
+from pseval import preprocessing
+
+benchmark = preprocessing.build(recipe, log_path='logs/mylog.csv', directory='benchmarks/mylog')
+```
+
+`build` filters and splits the log, fits the scorer on train, writes the directory, and scores
+the reference model that `pseval.skill` compares with. It refuses a directory that already
+exists. Later, open the benchmark with:
+
+```python
+benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
+```
+
+The directory stores the recipe as `recipe.json`, so it records exactly how it was made. To
+build again from that file, read it with `pseval.Recipe.load(path)`. Loading requires
+every field: a recipe file never silently takes a default from a newer pseval release.
+
+## Reproducibility
+
+A build is deterministic. Building the same recipe from the same log with the same pseval
+version gives a benchmark with the same `benchmark.digest`, so you can check a benchmark by
+rebuilding it into another directory and comparing the two digests. The Parquet bytes depend on
+the pandas and pyarrow versions, so build in pseval's locked environment.

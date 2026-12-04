@@ -7,11 +7,10 @@ to the numbers a paper reports. It also scores validation prefixes in memory for
 
 | Module | Owns |
 | --- | --- |
-| `score.py` | `score`: the benchmark digest check and the spawned worker pool over blocks. |
+| `score.py` | `score`: the benchmark digest check and the spawned worker pool over blocks, writing the rows `Scorer.score` returns. |
 | `store.py` | The scores Parquet schema, `ScoresWriter`, and `Scores`, which reads itself, on the `pseval.artifact` base. |
-| `summary.py` | `Summary`: equal-weight means, or their skill, overall and by prefix and true suffix length. |
-| `skill.py` | `skill`: each proper score against the benchmark's unconditional reference, overall and by length. |
-| `reference.py` | `Unconditional`, the reference model whose scores every benchmark stores. |
+| `summary.py` | `Summary`: equal-weight means overall and by prefix and true suffix length, and `Summary.skill`, their skill against a reference's means. |
+| `skill.py` | `skill`: each proper score against the benchmark's stored reference scores, overall and by length. |
 | `validation.py` | `validate`: in-memory means over every validation prefix, as a `Summary`, writing no file. |
 
 ## Contracts
@@ -31,8 +30,8 @@ to the numbers a paper reports. It also scores validation prefixes in memory for
 - Every mean weighs prefixes equally and sums with `math.fsum`, so row order never changes a
   reported number.
 - `skill` is `1 - mean / reference mean` over `PROPER_METRIC_NAMES`, overall and in every length
-  bucket, returned as a `Summary`. It checks only that the scores name the benchmark: both they and
-  the reference cover every test prefix. Ranking by skill equals ranking by the mean.
+  bucket, computed by `Summary.skill`. It checks only that the scores name the benchmark: both
+  they and the reference cover every test prefix. Ranking by skill equals ranking by the mean.
 - `validate` reads only the validation split. Selection never touches test prefixes. It scores
   every validation prefix, so every model is selected on the same ones, and it samples them
   through `model.forecast_batches`, as `generate` does, which checks each batch before it is
