@@ -8,8 +8,8 @@ import declarray
 import numpy as np
 import torch
 
-from pseval import log as log_lib
 from pseval import ragged
+from pseval.log import log as log_lib
 from pseval.metrics import signature
 
 # Seeds the uniform that breaks PIT ties, together with the prefix.

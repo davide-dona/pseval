@@ -1,7 +1,7 @@
 import dataclasses
 import json
 import pathlib
-from typing import Any, NewType, Self
+from typing import NewType, Self
 
 # The name of a benchmark, which `Benchmark.from_hub` looks it up by.
 BenchmarkName = NewType('BenchmarkName', str)
@@ -9,17 +9,18 @@ BenchmarkName = NewType('BenchmarkName', str)
 
 @dataclasses.dataclass(frozen=True)
 class Source:
-    """How to read the original log a benchmark is built from.
+    """How to read the original log, a CSV file with one row per event. Every column named here is
+    a column of that file.
 
     Attributes:
-        separator: The field separator of the original CSV file.
-        case_column: The original column holding each event's case id, renamed `case_id`.
-        activity_column: The original column holding each event's activity, renamed `activity`.
-        resource_column: The original column holding each event's resource, renamed `resource`.
-        timestamp_column: The original column holding each event's time, renamed `timestamp`.
-        text_columns: Further original columns read as text rather than inferred.
-        case_columns: Further original columns holding case attributes rather than event
-            attributes, each constant within every case. Every other column is an event
+        separator: The field separator.
+        case_column: The case id, renamed `case_id`.
+        activity_column: The activity, renamed `activity`.
+        resource_column: The resource, renamed `resource`.
+        timestamp_column: The event time, from which `case_start` and `inter_event_minutes` are
+            derived.
+        text_columns: Columns read as text rather than inferred.
+        case_columns: Case attributes, constant within each case. Every other column is an event
             attribute.
     """
 
@@ -28,40 +29,40 @@ class Source:
     activity_column: str
     resource_column: str
     timestamp_column: str
-    text_columns: tuple[str, ...] = ()
-    case_columns: tuple[str, ...] = ()
+    text_columns: tuple[str, ...]
+    case_columns: tuple[str, ...]
 
 
 @dataclasses.dataclass(frozen=True)
 class Protocol:
-    """The constants that turn a log into a benchmark: its filters, split, and fitted scorer.
+    """The constants that turn a log into a benchmark. The pseval protocol is the one every
+    published recipe and `recipes/example.json` hold.
 
-    The defaults are the pseval protocol.
+    Every percentile is over the cases of the log as read, unless noted. The `declare_` constants
+    select the Declare constraints mined on train.
 
     Attributes:
-        validation_fraction: Fraction of all kept cases drawn from the train cases for validation.
-        test_fraction: Fraction of all kept cases the train and test separation is placed at.
+        validation_fraction: Fraction of the kept cases moved from train to validation.
+        test_fraction: Fraction of the kept cases starting after the train and test separation.
         split_seed: Seed choosing the validation cases.
-        max_length_percentile: Percentile of case length, in events, above which a case is dropped,
-            measured on the whole log as read.
-        max_duration_percentile: Percentile of case duration above which a case is dropped,
-            measured on the whole log as read.
-        min_observed_duration_percentile: Percentile of case duration, after the outlier filters,
-            that a kept case must start at least that long before the end of the log.
-        declare_min_support: Least non-vacuous support a Declare constraint reaches.
-        declare_min_confidence: Least confidence a Declare constraint reaches.
-        declare_max_cardinality: Largest occurrence count of the Declare cardinality templates.
+        max_length_percentile: Case length, in events, above which a case is dropped.
+        max_duration_percentile: Case duration above which a case is dropped.
+        min_observed_duration_percentile: Case duration, after the two filters above, that a kept
+            case must start before the end of the log.
+        declare_min_support: Least non-vacuous support of a kept constraint.
+        declare_min_confidence: Least confidence of a kept constraint.
+        declare_max_cardinality: Largest occurrence count of the cardinality templates.
     """
 
-    validation_fraction: float = 0.15
-    test_fraction: float = 0.2
-    split_seed: int = 42
-    max_length_percentile: float = 98.5
-    max_duration_percentile: float = 99.9
-    min_observed_duration_percentile: float = 95.0
-    declare_min_support: float = 0.05
-    declare_min_confidence: float = 1.0
-    declare_max_cardinality: int = 2
+    validation_fraction: float
+    test_fraction: float
+    split_seed: int
+    max_length_percentile: float
+    max_duration_percentile: float
+    min_observed_duration_percentile: float
+    declare_min_support: float
+    declare_min_confidence: float
+    declare_max_cardinality: int
 
 
 @dataclasses.dataclass(frozen=True)
@@ -99,29 +100,23 @@ class Recipe:
             Recipe: The recipe, every field read from the file.
 
         Raises:
-            ValueError: If the file misses a field or names an unknown one. Defaults never fill a
-                missing field, so a file keeps its meaning across releases.
+            KeyError: If the file misses a field.
+            TypeError: If the file misses a field or names an unknown one. The recipe classes
+                have no defaults, so a file keeps its meaning across releases.
         """
-        fields = _require_fields(json.loads(pathlib.Path(path).read_text()), cls)
-        source = _require_fields(fields['source'], Source)
+        payload = json.loads(pathlib.Path(path).read_text())
+        source = payload['source']
         return cls(
-            name=BenchmarkName(fields['name']),
-            source=Source(
-                **source
-                | {
-                    'text_columns': tuple(source['text_columns']),
-                    'case_columns': tuple(source['case_columns']),
-                }
-            ),
-            protocol=Protocol(**_require_fields(fields['protocol'], Protocol)),
+            **payload
+            | {
+                'name': BenchmarkName(payload['name']),
+                'source': Source(
+                    **source
+                    | {
+                        'text_columns': tuple(source['text_columns']),
+                        'case_columns': tuple(source['case_columns']),
+                    }
+                ),
+                'protocol': Protocol(**payload['protocol']),
+            }
         )
-
-
-def _require_fields(fields: dict[str, Any], kind: type) -> dict[str, Any]:
-    """Return `fields` if it names exactly the fields of the dataclass `kind`, else raise
-    `ValueError`."""
-    expected = {field.name for field in dataclasses.fields(kind)}
-    if set(fields) != expected:
-        missing, unknown = sorted(expected - set(fields)), sorted(set(fields) - expected)
-        raise ValueError(f'{kind.__name__} fields differ: missing {missing}, unknown {unknown}')
-    return fields

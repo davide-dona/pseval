@@ -11,7 +11,7 @@ import pandas as pd
 import torch
 
 from pseval import artifact
-from pseval import log as log_lib
+from pseval.log import log as log_lib
 from pseval.metrics import catalog, signature, vocabulary
 from pseval.metrics import inputs as inputs_lib
 from pseval.model import forecast as forecast_lib

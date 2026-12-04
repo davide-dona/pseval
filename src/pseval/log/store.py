@@ -5,8 +5,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from pseval import log as log_lib
 from pseval import ragged
+from pseval.log import log as log_lib
 
 # The column holding each case's shortest scored prefix length, after `case_id`.
 _SHORTEST_PREFIX_LENGTH = 'shortest_prefix_length'
@@ -15,27 +15,27 @@ _EVENTS = 'events'
 
 
 def check_case_columns(columns: Iterable[str]) -> None:
-    """Refuse case columns that take the name of a column the split format adds.
+    """Refuse case columns that take the name of a column the log format adds.
 
     Args:
-        columns: The case columns of a split.
+        columns: The case columns of a log.
 
     Raises:
         ValueError: If a case column is named `shortest_prefix_length` or `events`.
     """
     reserved = sorted({_SHORTEST_PREFIX_LENGTH, _EVENTS}.intersection(columns))
     if reserved:
-        raise ValueError(f'The case columns {reserved} are reserved by the split format')
+        raise ValueError(f'The case columns {reserved} are reserved by the log format')
 
 
-def write_split(log: log_lib.Log, path: pathlib.Path) -> None:
-    """Write one split of a benchmark, one row per case in log order.
+def write(log: log_lib.Log, path: pathlib.Path) -> None:
+    """Write a log, one row per case in log order.
 
     The row holds the case's columns, its shortest scored prefix length after `case_id`, and
     last its events as a list of structs.
 
     Args:
-        log: The split.
+        log: The log.
         path: Destination file.
 
     Raises:
@@ -56,14 +56,14 @@ def write_split(log: log_lib.Log, path: pathlib.Path) -> None:
     pq.write_table(table, path)
 
 
-def read_split(path: pathlib.Path) -> log_lib.Log:
-    """Read one split written by `write_split`.
+def read(path: pathlib.Path) -> log_lib.Log:
+    """Read a log written by `write`.
 
     Args:
-        path: The split file.
+        path: The log file.
 
     Returns:
-        log_lib.Log: The split's cases, events, and scored prefixes.
+        log_lib.Log: The log's cases, events, and scored prefixes.
     """
     table = pq.read_table(path)
     nested = table.column(_EVENTS).combine_chunks()

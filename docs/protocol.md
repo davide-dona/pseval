@@ -2,8 +2,8 @@
 
 The protocol turns an event log into a benchmark: it drops cases that would distort scores,
 splits the rest into train, validation, and test, and decides which test prefixes are scored.
-Every constant it uses is a field of `pseval.Protocol`, and the defaults are the
-pseval protocol. The steps run in the order below, since each one changes which cases the next
+Every constant it uses is a field of `pseval.Protocol`, and the values in parentheses below
+are the pseval protocol. The steps run in the order below, since each one changes which cases the next
 one sees.
 
 ## Filters
@@ -29,7 +29,7 @@ leave.
 
 The split is out of time, so a model is tested on cases that come after the ones it learned
 from. Cases are ranked by start time, ties broken by case id. The **separation** is the start
-time of the case ranked at the `1 - test_fraction` quantile (0.8 by default).
+time of the case ranked at the `1 - test_fraction` quantile (0.8 in the pseval protocol).
 
 - **Train** holds the cases finished before the separation.
 - **Test** holds the cases still running at the separation, including cases that started before

@@ -2,7 +2,7 @@ from pseval.benchmark.benchmark import Benchmark
 from pseval.benchmark.recipe import Protocol, Recipe, Source
 from pseval.generation.generate import generate
 from pseval.generation.store import GenerationsReader
-from pseval.log import Log, PrefixBatch, PrefixRef
+from pseval.log.log import Log, PrefixBatch, PrefixRef
 from pseval.model.forecast import Forecast, Suffix
 from pseval.model.protocol import SuffixModel
 from pseval.scoring.score import score

@@ -1,6 +1,6 @@
 from typing import Protocol, runtime_checkable
 
-from pseval import log as log_lib
+from pseval.log import log as log_lib
 from pseval.model import forecast as forecast_lib
 
 

@@ -8,10 +8,10 @@ import pandas as pd
 import torch
 import tqdm
 
-from pseval import log as log_lib
 from pseval import provenance as provenance_lib
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.generation import store as generation_store
+from pseval.log import log as log_lib
 from pseval.metrics import scorer as scorer_lib
 from pseval.scoring import store as scoring_store
 

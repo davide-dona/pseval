@@ -5,7 +5,7 @@ from typing import Self
 import numpy as np
 import pandas as pd
 
-from pseval import log as log_lib
+from pseval.log import log as log_lib
 
 # The vocabulary entry an activity unseen in the train split is scored as.
 UNK = 'UNK'

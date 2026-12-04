@@ -6,8 +6,8 @@ from typing import Any, Self
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from pseval import log as log_lib
 from pseval import provenance as provenance_lib
+from pseval.log import log as log_lib
 
 
 class ArtifactWriter:

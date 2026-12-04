@@ -6,10 +6,11 @@ from typing import Self
 
 import numpy as np
 
-from pseval import log as log_lib
 from pseval import provenance as provenance_lib
-from pseval.benchmark import hub, splits
+from pseval.benchmark import hub
 from pseval.benchmark import recipe as recipe_lib
+from pseval.log import log as log_lib
+from pseval.log import store as log_store
 from pseval.metrics import scorer as scorer_lib
 
 
@@ -114,11 +115,11 @@ class Benchmark:
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
-        return splits.read_split(self._directory / _File.TRAIN)
+        return log_store.read(self._directory / _File.TRAIN)
 
     @functools.cached_property
     def validation(self) -> log_lib.Log:
-        return splits.read_split(self._directory / _File.VALIDATION)
+        return log_store.read(self._directory / _File.VALIDATION)
 
 
 def write(
@@ -148,14 +149,14 @@ def write(
         ValueError: If a case column takes the name of a column the split format adds.
     """
     for log in (train, validation, test):
-        splits.check_case_columns(log.cases().columns)
+        log_store.check_case_columns(log.cases().columns)
     directory.mkdir(parents=True)
     for file, log in (
         (_File.TRAIN, train),
         (_File.VALIDATION, validation),
         (_File.TEST, test),
     ):
-        splits.write_split(log=log, path=directory / file)
+        log_store.write(log=log, path=directory / file)
     scorer.save(
         path=directory / _File.SCORER,
         declare=directory / _File.DECLARE,
@@ -168,6 +169,7 @@ def write(
     return Benchmark(directory)
 
 
+# TODO: why is this function here? The other splits are given out as properties
 def read_test_split(benchmark: Benchmark) -> log_lib.Log:
     """Read a benchmark's test split and its scored prefixes.
 
@@ -180,4 +182,4 @@ def read_test_split(benchmark: Benchmark) -> log_lib.Log:
         log_lib.Log: The test split, whose `prefix_refs` are the prefixes a model is asked about
         and scored on.
     """
-    return splits.read_split(benchmark.directory / _File.TEST)
+    return log_store.read(benchmark.directory / _File.TEST)

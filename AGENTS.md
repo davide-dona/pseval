@@ -36,7 +36,7 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| A split as a model reads it: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
+| A log and its Parquet format: `Log`, `PrefixRef`, `PrefixBatch` | [`src/pseval/log/AGENTS.md`](src/pseval/log/AGENTS.md) |
 | The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
 | Recipes, the benchmark directory, the Hub, and `scripts/publish.py` | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | Reading an original log, filtering, splitting, and building | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |

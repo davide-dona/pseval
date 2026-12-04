@@ -5,8 +5,8 @@ from typing import Self
 
 import numpy as np
 
-from pseval import log as log_lib
 from pseval import ragged
+from pseval.log import log as log_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
