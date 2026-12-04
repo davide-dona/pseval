@@ -61,3 +61,25 @@ without ending them.
 
 pseval scores against the activities of the train split. Any other activity, observed in test
 or sampled by a model, is scored as one unknown activity, `UNK`.
+
+## Baselines
+
+`pseval.baselines` holds models to report beside your own. They are ordinary models: generate
+and score them exactly like yours.
+
+`Unconditional` ignores the prefix: each sample is the observed suffix of a train prefix drawn
+uniformly from all of them, so its forecast is the marginal suffix distribution over train. A
+model that does not beat it has learned nothing from the prefix.
+
+```python
+from pseval import baselines
+
+baseline = baselines.Unconditional(benchmark.train, seed=0)
+generations = pseval.generate(
+    model=baseline,
+    benchmark=benchmark,
+    path='unconditional_generations.parquet',
+    model_name='unconditional',
+)
+pseval.score(generations, benchmark, path='unconditional_scores.parquet')
+```

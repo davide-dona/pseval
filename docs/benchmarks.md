@@ -2,7 +2,7 @@
 
 A benchmark is one directory holding everything an evaluation needs: the splits a model learns
 from and is tested on, the length cap of its samples, the scorer, and the recipe it was built
-from. pseval publishes four benchmarks, each with the scores of its reference model, and you can
+from. pseval publishes four benchmarks, and you can
 build your own with the same format (see [Custom benchmarks](custom-benchmarks.md)).
 
 ## Published benchmarks
@@ -13,15 +13,8 @@ Open a published benchmark by name, one of `sepsis`, `bpic12`, `bpic17`, and `bp
 benchmark = pseval.Benchmark.from_hub('bpic17')
 ```
 
-Read a published benchmark's reference scores, which `pseval.skill` compares a model's scores
-with, by the same name:
-
-```python
-reference = pseval.published_reference('bpic17')
-```
-
-The benchmarks and their reference scores live in a Hugging Face dataset repository.
-`from_hub` and `published_reference` download its latest version into the Hugging Face cache, and
+The benchmarks live in a Hugging Face dataset repository. `from_hub` downloads its latest
+version into the Hugging Face cache, and
 read the cached copy when it is current. Every generations and scores file records the digest of
 the benchmark it was produced on, so two results are comparable only when their digests match.
 
@@ -62,5 +55,5 @@ up to and including it.
 prefix holds at least one event.
 
 `benchmark.digest` is a hash of every file. Every generations and scores file records the digest
-of the benchmark it came from, the reference scores included, and pseval refuses to score or
+of the benchmark it came from, and pseval refuses to score or
 compare files from another benchmark.

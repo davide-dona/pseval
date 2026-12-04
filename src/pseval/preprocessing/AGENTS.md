@@ -24,4 +24,3 @@ Preprocessing turns an original log into a benchmark directory. It is the mainta
 - Validation is a seeded random sample of whole train cases, not a time slice: a slice would lose its long cases to test, and face shorter remaining times than test does.
 - Everything fitted, the vocabulary, the Declare model, and the kernel calibration, is fitted on train alone, through `Scorer.fit`.
 - A build is deterministic: stable sorts, seeds from the protocol, and canonical outputs. To check a benchmark, rebuild it from its `recipe.json` in the locked environment and compare the digests.
-- `build` scores nothing: the reference is scored apart, by `score_reference`.

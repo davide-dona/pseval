@@ -1,80 +1,13 @@
-import pathlib
-import tempfile
-
 import numpy as np
-import torch
 
 from pseval import log as log_lib
 from pseval import ragged
-from pseval.benchmark import benchmark as benchmark_lib
-from pseval.benchmark import hub
-from pseval.generation import generate
 from pseval.model import forecast as forecast_lib
 from pseval.model import protocol
-from pseval.scoring import score
-from pseval.scoring import store as scoring_store
-
-# The seed of the reference's sampling, so its scores are the same in every run.
-_SEED = 42
 
 
-def score_reference(
-    benchmark: benchmark_lib.Benchmark,
-    path: str | pathlib.Path,
-    *,
-    workers: int | None = None,
-    device: str | torch.device = 'cuda',
-) -> pathlib.Path:
-    """Score the unconditional reference on a benchmark and write its scores file, the reference
-    `pseval.skill` compares a model's scores with.
-
-    The reference is generated and scored through `generate` and `score`, exactly like any other
-    model; its generations are not kept.
-
-    Args:
-        benchmark: The benchmark to score the reference on.
-        path: Destination file. An existing file is replaced only once scoring succeeds.
-        workers: Scoring processes, as `score` defaults them when None.
-        device: The device the signature kernels are solved on.
-
-    Returns:
-        pathlib.Path: `path`.
-    """
-    path = pathlib.Path(path)
-    with tempfile.TemporaryDirectory() as temporary:
-        generations = generate.generate(
-            model=_Unconditional(train=benchmark.train, seed=_SEED),
-            benchmark=benchmark,
-            path=pathlib.Path(temporary) / 'generations.parquet',
-            model_name='unconditional',
-        )
-        return score.score(
-            generations=generations,
-            benchmark=benchmark,
-            path=path,
-            workers=workers,
-            device=device,
-        )
-
-
-def published_reference(name: str) -> scoring_store.Scores:
-    """Read the reference scores of a published benchmark, downloading them from the Hugging Face
-    Hub unless they are cached.
-
-    Args:
-        name: The benchmark's name, such as `'sepsis'`.
-
-    Returns:
-        scoring_store.Scores: The unconditional reference's scores on the benchmark.
-
-    Raises:
-        ValueError: If the Hub holds no benchmark named `name`.
-    """
-    return scoring_store.Scores.read(hub.download_reference(name))
-
-
-class _Unconditional(protocol.SuffixModel):
-    """The unconditional reference model, which `score_reference` scores.
+class Unconditional(protocol.SuffixModel):
+    """The unconditional baseline, which ignores the prefix it forecasts.
 
     It samples real train suffixes regardless of the prefix: each sample is the observed suffix,
     activities and inter-event minutes, of a train prefix drawn uniformly from all of them.

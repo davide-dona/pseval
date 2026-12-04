@@ -55,16 +55,6 @@ refuses a directory that already exists. Later, open the benchmark with:
 benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
 ```
 
-`pseval.skill` compares a model's scores with the scores of a reference model, which a published
-benchmark ships with. For your own benchmark, score the reference once and keep its scores file
-beside your other results:
-
-```python
-pseval.score_reference(benchmark, path='reference_scores.parquet')
-```
-
-Like `pseval.score`, it takes `workers` and `device` arguments.
-
 The directory stores the recipe as `recipe.json`, so it records exactly how it was made. To
 build again from that file, read it with `pseval.Recipe.load(path)`. Loading requires
 every field: a recipe file never silently takes a default from a newer pseval release.

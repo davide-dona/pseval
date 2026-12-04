@@ -25,6 +25,6 @@ A benchmark is one directory: the three splits, the scorer fitted on train, the 
     2. `events`, a list of structs with the event columns of `pseval.log.Log`.
 
     `splits.check_case_columns` refuses a case column named `shortest_prefix_length` or `events`.
-- The Hub repository holds one folder per published benchmark: the directory as `benchmark/`, with `reference_scores.parquet` beside it. `hub.upload` replaces one folder in one commit and leaves the others.
-- Downloads read the Hub's latest commit; nothing pins one. A benchmark is published exactly when the Hub holds its folder, so its names are plain strings, and `Benchmark.from_hub` and `published_reference` refuse a name with no folder. Comparability rests on the benchmark digest every generations and scores provenance names.
+- The Hub repository holds one folder per published benchmark: the benchmark directory itself, named after it. `hub.upload` replaces one folder in one commit and leaves the others.
+- Downloads read the Hub's latest commit; nothing pins one. A benchmark is published exactly when the Hub holds its folder, so its names are plain strings, and `Benchmark.from_hub` refuses a name with no folder. Comparability rests on the benchmark digest every generations and scores provenance names.
 - Published recipes live only on the Hub, as each benchmark's `recipe.json`: git tracks only `recipes/example.json`. To publish, export the recipe with `Benchmark.from_hub(name).recipe.save(path)`, edit it, and run `uv run python -m scripts.publish`.

@@ -21,10 +21,9 @@ No need to add retrocompatibility, benchmarks will be regenerated from scratch o
 - pseval names the files inside a benchmark directory and the layout of its Hub repository, and
   nothing else: the caller chooses every location. Never hardcode a root, a default output folder, or an environment variable.
 - Every destination path is a required argument with no default. The only location pseval does
-  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)` and
-  `published_reference(name)`; every local benchmark is opened or built through a required
-  `directory`.
-- A public entry point (exported from `pseval` or `pseval.preprocessing`) takes
+  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)`;
+  every local benchmark is opened or built through a required `directory`.
+- A public entry point (exported from `pseval`, `pseval.preprocessing`, or `pseval.baselines`) takes
   `str | pathlib.Path` and converts it once at its top with `pathlib.Path(...)`. Internal functions
   take `pathlib.Path` only.
 - Name a path argument after what it points at: `path` for the one file a function reads or
@@ -46,7 +45,8 @@ Read the most specific guide before changing files in its scope.
 | Atomic Parquet artifacts and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
 | Generation and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metrics, the vocabulary, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
-| The scores file, summaries, skill, the reference, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
+| Baseline models a model author compares with, such as `Unconditional` | `src/pseval/baselines/unconditional.py` |
+| The scores file, summaries, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
 change to the public API, the protocol, or the benchmark format updates its page in the same

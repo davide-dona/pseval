@@ -7,12 +7,11 @@ from pseval.benchmark import hub
 
 
 def main() -> None:
-    """Build a published benchmark from its recipe file and original log, score its reference,
-    and publish both."""
+    """Build a published benchmark from its recipe file and original log, and publish it."""
     parser = argparse.ArgumentParser(
         description=(
-            'Build a published benchmark from its recipe file and original log, score its '
-            'reference, and upload both to the Hugging Face Hub.'
+            'Build a published benchmark from its recipe file and original log, and upload it '
+            'to the Hugging Face Hub.'
         ),
     )
     parser.add_argument(
@@ -33,23 +32,6 @@ def main() -> None:
         required=True,
         help='The benchmark directory to create, which must not exist.',
     )
-    parser.add_argument(
-        '--reference',
-        type=pathlib.Path,
-        required=True,
-        help='The reference scores file to write.',
-    )
-    parser.add_argument(
-        '--device',
-        default='cuda',
-        help='The device the reference scores are computed on.',
-    )
-    parser.add_argument(
-        '--workers',
-        type=int,
-        default=None,
-        help='Scoring processes for the reference, as pseval.score defaults them when omitted.',
-    )
     arguments = parser.parse_args()
 
     recipe = pseval.Recipe.load(arguments.recipe)
@@ -60,13 +42,7 @@ def main() -> None:
         log_path=arguments.log,
         directory=arguments.directory,
     )
-    reference = pseval.score_reference(
-        benchmark=benchmark,
-        path=arguments.reference,
-        workers=arguments.workers,
-        device=arguments.device,
-    )
-    hub.upload(name=name, directory=benchmark.directory, reference=reference)
+    hub.upload(name=name, directory=benchmark.directory)
     print(f'Published {name}: digest {benchmark.digest}')
 
 

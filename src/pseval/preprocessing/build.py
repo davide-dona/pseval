@@ -13,9 +13,6 @@ def build(
 ) -> benchmark_lib.Benchmark:
     """Build a benchmark directory from an original log.
 
-    Its reference scores, which `pseval.skill` compares with, are scored apart by
-    `pseval.score_reference`.
-
     Args:
         recipe: The benchmark's name, how to read its log, and its protocol.
         log_path: The original log the benchmark is built from, a CSV file.
