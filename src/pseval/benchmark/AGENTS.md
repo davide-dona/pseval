@@ -11,10 +11,10 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
 
 | Module | Owns |
 | --- | --- |
-| `recipe.py` | `Recipe` (`name`, `source`, `protocol`), `Source` (how to read the original log), `Protocol` (every protocol constant), `BenchmarkName`, `log_digest`, and the recipe's strict JSON form. |
+| `recipe.py` | `Recipe` (`name`, `source`, `protocol`), `Source` (how to read the original log), `Protocol` (every protocol constant), `BenchmarkName`, and the recipe's strict JSON form. |
 | `splits.py` | The split Parquet format and its column names: `write_split` and `read_split`, the same for all three splits. |
 | `benchmark.py` | The directory format: `write`, `Benchmark` with `from_directory` and `from_hub`, and the gated `read_test_split` and `reference_scores_path`. |
-| `hub.py` | The Hugging Face Hub: the repository, the pinned commit, `Published`, the pinned digests, `download`, and `expected_digest`. Nothing else touches the network. |
+| `hub.py` | The Hugging Face Hub: the repository, `Published`, the pins in `published.json` (the pinned commit and digests), `download`, `expected_digest`, and the maintainer's `upload` and `pin`. Nothing else touches the network. |
 
 ## Contracts
 
@@ -27,18 +27,14 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
   equal the one `hub` pins for it. Every location is
   a required argument except the Hub cache, which `huggingface_hub` owns.
 - The recipe is the stored record of how a benchmark was made, so this package owns it and
-  `preprocessing` only consumes it. `Recipe`, `Source`, `Protocol`, and `log_digest` are public
-  through `pseval`, beside `Benchmark`, whose `recipe` returns one. `log_digest` is the one way to
-  digest an original log: users fill `Source.log_digest` with it and `build` checks the log with
-  it.
+  `preprocessing` only consumes it. `Recipe`, `Source`, and `Protocol` are public through
+  `pseval`, beside `Benchmark`, whose `recipe` returns one.
 - `recipe.json` is what the build was asked; everything derived from it is either stored in its
   own file or derived again at load. `Recipe.load` requires every field of every object:
   dataclass defaults serve Python construction only, so a stored recipe never takes a later
   release's default.
 - `max_suffix_length` is derived, not stored: the longest case over the three splits minus one.
   `Benchmark` reads the test split to compute it, and only that integer leaves it.
-- Every split stores the benchmark's `Provenance` in its metadata: the log's digest, read off
-  `recipe.source` by `write`. The splits must hold the same provenance.
 - The digest is `provenance.digest_files` over the `_File` members, computed at load, and is the
   `benchmark` digest of every generations and scores provenance. The reference scores sit outside
   it, since they are scored on the benchmark; their provenance names the digest, and `skill`
@@ -60,13 +56,22 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
   the directory.
 - A recipe lives in its benchmark, as `recipe.json`, so the Hub is the one source of the
   published recipes. To change the protocol, edit the recipe of the current release's benchmark
-  and build from it.
-- Each pseval release pins one Hub commit, `hub._REVISION`, and the digest of every `Published`
-  benchmark at it, `hub._DIGESTS`. The code never reads a tag or the installed version, so a dev
-  install opens the benchmarks its checkout pins. Both start unset until the first upload, and
-  `from_hub` refuses an unpinned release before reaching the network.
-- To publish: build every `Published` benchmark, read each
-  `Benchmark.from_directory(directory).digest`, upload the folder with
-  `huggingface_hub.HfApi().upload_folder`, write the returned `CommitInfo.oid` into `_REVISION`
-  and the digests into `_DIGESTS`, then release. A Hub tag is an optional label for readers. A
-  release whose benchmarks and reference scores stay valid keeps the pins.
+  and build from it. The repository tracks only `recipes/example.json`, which shows the format;
+  git ignores every other file in `recipes/`, the maintainers' working copies, so a published
+  recipe is never duplicated in the repository. A change to `Recipe`, `Source`, or `Protocol`
+  updates the example in the same change, since `Recipe.load` refuses a stale one.
+- Each pseval release pins one Hub commit and the digest of every `Published` benchmark at it,
+  both in `published.json`, which ships with the package and only `hub.pin` writes. The code
+  never reads a tag or the installed version, so a dev install opens the benchmarks its checkout
+  pins. Both start empty until the first upload, and `from_hub` refuses a benchmark with no
+  pinned digest before reaching the network.
+- The Hub repository holds one folder per `Published` benchmark, named after it, and nothing
+  else that pseval reads. `hub.upload` replaces one folder, deleting its stale files, and leaves
+  the others as they are, so the new commit keeps every other benchmark's pinned digest valid.
+- To publish, from the repository root, once per `Published` benchmark: export its recipe with
+  `Benchmark.from_hub(name).recipe.save(path)` (for the first release, write it from the
+  example), edit it if the protocol changes, and run `uv run python -m scripts.publish`. The
+  script builds the benchmark, uploads it, pins the new commit and its digest, and opens it
+  with `from_hub` to check the upload. Commit `published.json` and release once every benchmark
+  is published. A Hub tag is an optional label for readers. A release whose benchmarks and
+  reference scores stay valid keeps the pins.

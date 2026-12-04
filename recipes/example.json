@@ -1,0 +1,23 @@
+{
+  "name": "example",
+  "protocol": {
+    "declare_hard_min_confidence": 1.0,
+    "declare_hard_min_support": 0.05,
+    "declare_max_cardinality": 2,
+    "max_duration_percentile": 99.9,
+    "max_length_percentile": 98.5,
+    "min_observed_duration_percentile": 95.0,
+    "split_seed": 42,
+    "test_fraction": 0.2,
+    "validation_fraction": 0.15
+  },
+  "source": {
+    "activity_column": "Activity",
+    "case_column": "Case ID",
+    "case_columns": [],
+    "resource_column": "Resource",
+    "separator": ",",
+    "text_columns": [],
+    "timestamp_column": "Complete Timestamp"
+  }
+}

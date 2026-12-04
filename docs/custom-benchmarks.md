@@ -13,7 +13,6 @@ import pseval
 recipe = pseval.Recipe(
     name='mylog',
     source=pseval.Source(
-        log_digest=pseval.log_digest('logs/mylog.csv'),
         separator=',',
         case_column='Case ID',
         activity_column='Activity',
@@ -28,7 +27,6 @@ recipe = pseval.Recipe(
 
 | Field | Meaning |
 | --- | --- |
-| `log_digest` | The SHA-256 digest of the file, from `pseval.log_digest(path)`. A build refuses any other file, so a recipe always names one exact log. |
 | `separator` | The CSV field separator. |
 | `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns renamed to `case_id`, `activity`, `resource`, and `timestamp`. |
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. Empty by default. |

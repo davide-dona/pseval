@@ -8,3 +8,7 @@ __pycache__/
 
 # Temporary scripts
 tmp/
+
+# Working recipes: the published ones live on the Hub, so only the example is tracked
+recipes/*
+!recipes/example.json

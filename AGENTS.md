@@ -40,6 +40,7 @@ Read the most specific guide before changing files in its scope.
 | Model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
 | Recipes (`Source`, `Protocol`), the benchmark directory format, its digest, the split format, Hub and local loading, and the gated test split | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | Reading an original log, log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
+| The maintainer script `scripts/publish.py`, which builds and publishes a benchmark, the pins in `published.json`, and the `recipes/` folder | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | The flat arrays-with-offsets layout every vectorized forecast, pairing, and path uses | `src/pseval/ragged.py` |
 | Artifact provenance (the model and digests an artifact comes from) and file digests (`digest`, `digest_files`) | `src/pseval/provenance.py` |
 | Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |

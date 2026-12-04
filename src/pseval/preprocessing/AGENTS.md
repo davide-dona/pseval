@@ -13,15 +13,18 @@ part of the model author's workflow, and the only code that builds benchmarks.
 | `build.py` | `build`, the only way to make a benchmark: it fits the scorer on train, hands every piece to `benchmark.write`, and scores the reference. |
 | `reference.py` | `Unconditional`, the reference model whose scores every benchmark stores for `skill`. |
 
-Preprocessing consumes the recipe but defines none of it: `Recipe`, `Source`, `Protocol`, and
-`log_digest` belong to [`pseval.benchmark`](../benchmark/AGENTS.md) and are exported from
-`pseval`. `pseval.preprocessing` exports only `build`, and never names a benchmark file.
+Preprocessing consumes the recipe but defines none of it: `Recipe`, `Source`, and `Protocol`
+belong to [`pseval.benchmark`](../benchmark/AGENTS.md) and are exported from `pseval`.
+`pseval.preprocessing` exports only `build`, and never names a benchmark file. Maintainers run
+it from the command line through `uv run python -m scripts.publish`, which builds a published
+benchmark from a recipe file and publishes it; the script lives outside the package and never
+ships.
 
 ## Contracts
 
-- `build(recipe, log_path, directory)` refuses a log whose hash differs from
-  `recipe.source.log_digest`, and writes exactly `directory`. Each step reads only its part of
-  the recipe: `read_original` the `Source`, the filters, split, and `Scorer.fit` the `Protocol`.
+- `build(recipe, log_path, directory)` writes exactly `directory`. Each step reads only its part
+  of the recipe: `read_original` the `Source`, the filters, split, and `Scorer.fit` the
+  `Protocol`.
 - `read_original` renames the `Source`'s structural columns to the canonical ones and refuses a
   log whose other columns already hold a canonical name (`case_id`, `activity`, `resource`,
   `timestamp`, or `inter_event_minutes`), which the renaming or the split would duplicate. It

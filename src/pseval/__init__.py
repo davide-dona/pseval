@@ -1,6 +1,6 @@
 from pseval.benchmark.benchmark import Benchmark
 from pseval.benchmark.hub import Published
-from pseval.benchmark.recipe import Protocol, Recipe, Source, log_digest
+from pseval.benchmark.recipe import Protocol, Recipe, Source
 from pseval.generation.generate import generate
 from pseval.generation.store import GenerationsReader
 from pseval.log import Log, PrefixBatch, PrefixRef
@@ -28,7 +28,6 @@ __all__ = [
     'SuffixModel',
     'Summary',
     'generate',
-    'log_digest',
     'score',
     'skill',
     'validate',

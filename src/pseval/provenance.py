@@ -21,13 +21,11 @@ class Provenance:
 
     Attributes:
         model: The name of the model whose samples a generations or scores file holds.
-        log: The digest of the log a benchmark was built from.
         benchmark: The digest of the benchmark generations or scores were produced on.
         generations: The digest of the generations file scores were computed from.
     """
 
     model: str | None = None
-    log: Digest | None = None
     benchmark: Digest | None = None
     generations: Digest | None = None
 
@@ -55,7 +53,6 @@ class Provenance:
         payload = json.loads(raw)
         return cls(
             model=payload['model'],
-            log=_optional_digest(payload['log']),
             benchmark=_optional_digest(payload['benchmark']),
             generations=_optional_digest(payload['generations']),
         )

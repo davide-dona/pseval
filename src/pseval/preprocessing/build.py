@@ -33,13 +33,10 @@ def build(
 
     Raises:
         FileExistsError: If `directory` exists.
-        ValueError: If the log's digest is not the recipe's `source.log_digest`, or the log
-            does not match the recipe's `source`.
+        ValueError: If the log does not match the recipe's `source`.
     """
     log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
     device = torch.device(device)
-    if recipe_lib.log_digest(log_path) != recipe.source.log_digest:
-        raise ValueError(f'{log_path} is not the log the {recipe.name} recipe names')
 
     # Filter and split the log, then fit the scorer on train.
     protocol = recipe.protocol

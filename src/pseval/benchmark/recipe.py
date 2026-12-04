@@ -3,8 +3,6 @@ import json
 import pathlib
 from typing import Any, NewType, Self
 
-from pseval import provenance as provenance_lib
-
 # The name of a benchmark, which `Benchmark.from_hub` looks it up by.
 BenchmarkName = NewType('BenchmarkName', str)
 
@@ -14,7 +12,6 @@ class Source:
     """How to read the original log a benchmark is built from.
 
     Attributes:
-        log_digest: The digest of the original log file, which `build` requires it to match.
         separator: The field separator of the original CSV file.
         case_column: The original column holding each event's case id, renamed `case_id`.
         activity_column: The original column holding each event's activity, renamed `activity`.
@@ -26,7 +23,6 @@ class Source:
             attribute.
     """
 
-    log_digest: provenance_lib.Digest
     separator: str
     case_column: str
     activity_column: str
@@ -34,18 +30,6 @@ class Source:
     timestamp_column: str
     text_columns: tuple[str, ...] = ()
     case_columns: tuple[str, ...] = ()
-
-
-def log_digest(path: str | pathlib.Path) -> provenance_lib.Digest:
-    """Return the digest of an original log file, as `Source.log_digest` names it.
-
-    Args:
-        path: The original log file.
-
-    Returns:
-        provenance_lib.Digest: The SHA-256 of the file's bytes.
-    """
-    return provenance_lib.digest(pathlib.Path(path))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -125,7 +109,6 @@ class Recipe:
             source=Source(
                 **source
                 | {
-                    'log_digest': provenance_lib.Digest(source['log_digest']),
                     'text_columns': tuple(source['text_columns']),
                     'case_columns': tuple(source['case_columns']),
                 }

@@ -4,7 +4,6 @@ import pathlib
 from typing import Self
 
 import numpy as np
-import pyarrow.parquet as pq
 
 from pseval import log as log_lib
 from pseval import provenance as provenance_lib
@@ -40,16 +39,7 @@ class Benchmark:
         """
         Args:
             directory: The benchmark directory, as `write` lays it out.
-
-        Raises:
-            ValueError: If the splits hold different provenances.
         """
-        provenances = [
-            provenance_lib.Provenance.read(pq.read_schema(directory / split))
-            for split in (_File.TRAIN, _File.VALIDATION, _File.TEST)
-        ]
-        if any(provenance != provenances[0] for provenance in provenances):
-            raise ValueError(f'The splits under {directory} hold different provenances')
         self._directory = directory
         self._recipe = recipe_lib.Recipe.load(directory / _File.RECIPE)
         self._digest = provenance_lib.digest_files(directory / file for file in _File)
@@ -102,9 +92,6 @@ class Benchmark:
 
         Returns:
             Benchmark: The benchmark the directory holds.
-
-        Raises:
-            ValueError: If the splits hold different provenances.
         """
         return cls(pathlib.Path(directory))
 
@@ -114,7 +101,7 @@ class Benchmark:
 
     @property
     def recipe(self) -> recipe_lib.Recipe:
-        """The recipe the benchmark was built from: its name, original log, and protocol."""
+        """The recipe the benchmark was built from: its name, how its log was read, and protocol."""
         return self._recipe
 
     @property
@@ -176,13 +163,12 @@ def write(
     for log in (train, validation, test):
         splits.check_case_columns(log.cases().columns)
     directory.mkdir(parents=True)
-    provenance = provenance_lib.Provenance(log=recipe.source.log_digest)
     for file, log in (
         (_File.TRAIN, train),
         (_File.VALIDATION, validation),
         (_File.TEST, test),
     ):
-        splits.write_split(log=log, path=directory / file, provenance=provenance)
+        splits.write_split(log=log, path=directory / file)
     scorer.save(
         path=directory / _File.SCORER,
         hard=directory / _File.DECLARE_HARD,

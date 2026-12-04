@@ -6,7 +6,6 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from pseval import log as log_lib
-from pseval import provenance as provenance_lib
 from pseval import ragged
 
 # The column holding each case's shortest scored prefix length, after `case_id`.
@@ -29,9 +28,7 @@ def check_case_columns(columns: Iterable[str]) -> None:
         raise ValueError(f'The case columns {reserved} are reserved by the split format')
 
 
-def write_split(
-    log: log_lib.Log, path: pathlib.Path, provenance: provenance_lib.Provenance
-) -> None:
+def write_split(log: log_lib.Log, path: pathlib.Path) -> None:
     """Write one split of a benchmark, one row per case in log order.
 
     The row holds the case's columns, its shortest scored prefix length after `case_id`, and
@@ -40,7 +37,6 @@ def write_split(
     Args:
         log: The split.
         path: Destination file.
-        provenance: The benchmark's provenance, stored in the split's metadata.
 
     Raises:
         ValueError: If a case column takes the name of a column the format adds.
@@ -57,7 +53,7 @@ def write_split(
     )
     # The pandas metadata describes the case frame alone, not the file.
     table = table.append_column(_EVENTS, nested).replace_schema_metadata()
-    pq.write_table(table.cast(provenance.stamp(table.schema)), path)
+    pq.write_table(table, path)
 
 
 def read_split(path: pathlib.Path) -> log_lib.Log:
