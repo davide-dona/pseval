@@ -18,11 +18,12 @@ No need to add retrocompatibility, benchmarks will be regenerated from scratch o
 
 ## Paths
 
-- pseval names the files inside a benchmark directory, and nothing else: the caller chooses every
-  location. Never hardcode a root, a default output folder, or an environment variable.
+- pseval names the files inside a benchmark directory and the layout of its Hub repository, and
+  nothing else: the caller chooses every location. Never hardcode a root, a default output folder, or an environment variable.
 - Every destination path is a required argument with no default. The only location pseval does
-  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)`; every
-  local benchmark is opened or built through a required `directory`.
+  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)` and
+  `published_reference(name)`; every local benchmark is opened or built through a required
+  `directory`.
 - A public entry point (exported from `pseval` or `pseval.preprocessing`) takes
   `str | pathlib.Path` and converts it once at its top with `pathlib.Path(...)`. Internal functions
   take `pathlib.Path` only.
@@ -46,7 +47,7 @@ Read the most specific guide before changing files in its scope.
 | Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
 | Test-split sampling and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metric definitions, the vocabulary and `UNK`, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
-| The scores file, summaries, skill, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
+| The scores file, summaries, skill, the unconditional reference and its published scores, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
 change to the public API, the protocol, or the benchmark format updates its page in the same

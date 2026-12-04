@@ -11,7 +11,7 @@ uv add git+https://github.com/davide-dona/pseval@v1.0.0
 ```
 
 Scoring computes a signature kernel on a CUDA device by default. `validate`, `score`, and
-`pseval.preprocessing.build` take a `device` argument, and `device='cpu'` also works, only slower.
+`score_reference` take a `device` argument, and `device='cpu'` also works, only slower.
 
 ## Evaluate a model
 
@@ -35,7 +35,8 @@ generations = pseval.generate(
 )
 scores = pseval.Scores.read(pseval.score(generations, benchmark, path='scores.parquet'))
 print(scores.summary().overall)
-print(pseval.skill(scores, benchmark).overall)
+print(pseval.skill(scores, pseval.published_reference('sepsis')).overall)
+# or, for a benchmark you built: pseval.Scores.read(path), with the file pseval.score_reference wrote
 ```
 
 Each step does one thing:
@@ -47,7 +48,8 @@ Each step does one thing:
 3. `pseval.score` scores the generations file against the observed test suffixes and writes a
    scores file.
 4. `scores.summary()` averages every metric over the scored prefixes, overall and by prefix and
-   suffix length. `pseval.skill` compares those means with the benchmark's reference model:
+   suffix length. `pseval.skill` compares those means with the scores of the benchmark's
+   reference model, which samples real train suffixes regardless of the prefix:
    `1 - mean / reference mean`, which is 0 for the reference, 1 for a perfect score, and negative
    for a model worse than the reference.
 

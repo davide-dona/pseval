@@ -81,15 +81,16 @@ class Scorer:
         """Write the fitted scorer as a benchmark stores it.
 
         Args:
-            path: Destination of the vocabulary and the kernel calibration.
+            path: Destination of the vocabulary and the kernel's time scale.
             hard: Destination of the hard Declare model, on activity names.
             soft: Destination of the soft Declare model, on activity names.
         """
         self.hard.save(hard)
         self.soft.save(soft)
+        # The kernel's alphabet is not stored: it is the vocabulary size, one axis per entry.
         payload = {
             'vocabulary': list(self.vocabulary.names),
-            'signature_kernel': self.kernel.as_dict(),
+            'signature_kernel': {'time_scale': self.kernel.time_scale},
         }
         path.write_text(json.dumps(payload, indent=4) + '\n')
 
@@ -98,7 +99,7 @@ class Scorer:
         """Read a fitted scorer written by `save`.
 
         Args:
-            path: The vocabulary and the kernel calibration.
+            path: The vocabulary and the kernel's time scale.
             hard: The hard Declare model.
             soft: The soft Declare model.
 
@@ -106,11 +107,14 @@ class Scorer:
             Scorer: The stored scorer.
         """
         payload = json.loads(path.read_bytes())
+        names = tuple(payload['vocabulary'])
         return cls(
-            vocabulary=vocabulary.Vocabulary(names=tuple(payload['vocabulary'])),
+            vocabulary=vocabulary.Vocabulary(names=names),
             hard=declarray.DeclareModel.load(hard),
             soft=declarray.DeclareModel.load(soft),
-            kernel=signature.SignatureKernel.from_dict(payload['signature_kernel']),
+            kernel=signature.SignatureKernel(
+                time_scale=float(payload['signature_kernel']['time_scale']), alphabet=len(names)
+            ),
         )
 
     @functools.cached_property

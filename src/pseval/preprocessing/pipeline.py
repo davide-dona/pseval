@@ -37,7 +37,7 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame
         source.timestamp_column: 'timestamp',
     }
     attributes = log.columns.difference(list(renaming))
-    canonical = {*renaming.values(), 'inter_event_minutes'}
+    canonical = {*renaming.values(), 'case_start', 'inter_event_minutes'}
     clashing = sorted(canonical.intersection(attributes))
     if clashing:
         raise ValueError(f'The original log already has the canonical columns {clashing}')

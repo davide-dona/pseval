@@ -1,7 +1,7 @@
 import dataclasses
 import functools
 from collections.abc import Sequence
-from typing import NewType
+from typing import NewType, Self
 
 import numpy as np
 import pandas as pd
@@ -56,11 +56,12 @@ class PrefixBatch:
 class Log:
     """A log of cases, each a sequence of events, and the prefixes scored on it.
 
-    A case is one row of `cases()`, holding `case_id` and the case attributes of the original log
-    under their original names. Its events are the rows `case_offsets()[i]` to
-    `case_offsets()[i + 1]` of `events()`, in time order, holding the structural columns
-    `activity`, `resource`, `timestamp`, and `inter_event_minutes`, and every other column of the
-    original log under its original name.
+    A case is one row of `cases()`, holding `case_id`, `case_start`, the timestamp of its first
+    event, and the case attributes of the original log under their original names. Its events are
+    the rows `case_offsets()[i]` to `case_offsets()[i + 1]` of `events()`, in time order, holding
+    the structural columns `activity`, `resource`, and `inter_event_minutes`, and every other
+    column of the original log under its original name. Events hold no timestamp: an event's time
+    is its case's `case_start` plus the inter-event minutes up to and including it.
     """
 
     def __init__(
@@ -144,6 +145,20 @@ class Log:
         ending before it would be predicted with training data from their future.
         """
         return self._shortest_lengths.copy()
+
+    def core(self) -> Self:
+        """This log reduced to what scoring reads: case ids, activities, and inter-event minutes.
+
+        Returns:
+            Log: The same cases, events, and scored prefixes, without the other case and event
+            columns.
+        """
+        return type(self)(
+            cases=self._cases[['case_id']],
+            events=self._events[['activity', 'inter_event_minutes']],
+            case_offsets=self._offsets,
+            shortest_prefix_lengths=self._shortest_lengths,
+        )
 
     def prefix_refs(self) -> list[PrefixRef]:
         """Reference the scored prefixes of this log, in log order.

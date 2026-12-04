@@ -135,15 +135,18 @@ def out_of_time_split(
 def _log(
     events: pd.DataFrame, *, case_columns: tuple[str, ...], shortest_prefix_lengths: pd.Series
 ) -> log_lib.Log:
-    """Turn the rows of some whole cases, each case's rows consecutive, into a `Log` holding the
-    case columns once per case and the shortest scored prefix lengths, indexed by case, of its
-    cases."""
+    """Turn the rows of some whole cases, each case's rows consecutive and in time order, into a
+    `Log` holding the case columns and the case start once per case, the shortest scored prefix
+    lengths, indexed by case, of its cases, and no event timestamp."""
     # A case starts at the first row and wherever the case differs from the row before.
     starts = np.flatnonzero(events['case_id'].ne(events['case_id'].shift()).to_numpy())
-    cases = events.iloc[starts][['case_id', *case_columns]]
+    # The first event of each case holds its start, and the inter-event minutes the rest.
+    cases = events.iloc[starts][['case_id', 'timestamp', *case_columns]].rename(
+        columns={'timestamp': 'case_start'}
+    )
     return log_lib.Log(
         cases=cases,
-        events=events.drop(columns=['case_id', *case_columns]),
+        events=events.drop(columns=['case_id', 'timestamp', *case_columns]),
         case_offsets=np.append(starts, len(events)),
         shortest_prefix_lengths=shortest_prefix_lengths.loc[cases['case_id']].to_numpy(np.int64),
     )

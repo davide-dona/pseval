@@ -11,11 +11,13 @@ it only the prefixes it is asked about, never an event past a prefix's last.
 
 A `Log` holds two tables:
 
-- `log.cases()` has one row per case, in the order of case start: `case_id` and the case
-  attributes the recipe names in `Source.case_columns`.
+- `log.cases()` has one row per case, in the order of case start: `case_id`, `case_start` (the
+  timestamp of the case's first event), and the case attributes the recipe names in
+  `Source.case_columns`.
 - `log.events()` has one row per event, each case's events consecutive and in time order:
-  `activity`, `resource`, `timestamp`, `inter_event_minutes`, and every other column of the
-  original log. It holds no `case_id`.
+  `activity`, `resource`, `inter_event_minutes`, and every other column of the original log. It
+  holds no `case_id` and no timestamp: an event's time is its case's `case_start` plus the
+  inter-event minutes up to and including it, 0 on the first event.
 
 `log.case_offsets()` links them: the events of case `i` are the rows `case_offsets()[i]` to
 `case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return

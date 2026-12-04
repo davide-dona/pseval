@@ -17,6 +17,7 @@ PATH_SCALE = 0.5
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
+# TODO: the class is only used inside SignatureKernel. Move it there and make it private.
 class Paths:
     """Suffixes embedded as paths, each distinct suffix embedded once.
 
@@ -61,15 +62,6 @@ class SignatureKernel:
         """
         pooled = np.concatenate([np.zeros(0), *minutes])
         return cls(time_scale=1.0 / float(np.log1p(pooled).mean()), alphabet=alphabet)
-
-    @classmethod
-    def from_dict(cls, value: dict[str, float]) -> Self:
-        """Read a stored calibration."""
-        return cls(time_scale=float(value['time_scale']), alphabet=int(value['alphabet']))
-
-    def as_dict(self) -> dict[str, float]:
-        """The calibration as stored in a benchmark."""
-        return {'time_scale': self.time_scale, 'alphabet': self.alphabet}
 
     def embed(self, codes: np.ndarray, minutes: np.ndarray, offsets: np.ndarray) -> Paths:
         """Embed suffixes as paths of their times and activity counts.

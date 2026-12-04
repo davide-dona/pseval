@@ -1,5 +1,6 @@
 import enum
 import functools
+import json
 import pathlib
 from typing import Self
 
@@ -23,17 +24,11 @@ class _File(enum.StrEnum):
     DECLARE_HARD = 'declare_hard.json'
     DECLARE_SOFT = 'declare_soft.json'
     RECIPE = 'recipe.json'
+    BENCHMARK = 'benchmark.json'
 
 
 class Benchmark:
-    """One benchmark: a directory holding its splits, scorer, and recipe.
-
-    Open a published benchmark with `from_hub` and a local one, built by
-    `pseval.preprocessing.build`, with `from_directory`. `train` and `validation` are what a
-    model may learn and select from, and `max_suffix_length` the most events its samples may
-    hold. The test split is reached only through `read_test_split`, by `pseval.generate`, which
-    hands a model nothing past a prefix's last event, and by scoring.
-    """
+    """One benchmark, holding its splits, scorer, recipe, and sample length cap."""
 
     def __init__(self, directory: pathlib.Path) -> None:
         """
@@ -42,6 +37,8 @@ class Benchmark:
         """
         self._directory = directory
         self._recipe = recipe_lib.Recipe.load(directory / _File.RECIPE)
+        fields = json.loads((directory / _File.BENCHMARK).read_text())
+        self._max_suffix_length = int(fields['max_suffix_length'])
         self._digest = provenance_lib.digest_files(directory / file for file in _File)
         self._scorer = scorer_lib.Scorer.load(
             path=directory / _File.SCORER,
@@ -62,16 +59,20 @@ class Benchmark:
 
         Raises:
             ValueError: If `name` is not published, or the download holds another benchmark or
-                files other than the pinned ones.
-            RuntimeError: If this pseval pins no published benchmarks.
+                files other than a benchmark's.
+            RuntimeError: If this pseval pins nothing for the benchmark.
         """
-        try:
-            published = hub.Published(name)
-        except ValueError:
-            names = [str(member) for member in hub.Published]
-            raise ValueError(f'{name!r} is not a published benchmark, one of {names}') from None
-        expected = hub.expected_digest(published)
-        benchmark = cls(hub.download(published))
+        published = hub.published(name)
+        expected = hub.pinned(published).benchmark
+        directory = hub.download_benchmark(published)
+        files = {path.name for path in directory.iterdir()}
+        layout = {str(file) for file in _File}
+        if files != layout:
+            raise ValueError(
+                f'The {str(published)!r} download holds the files {sorted(files)}, '
+                f'not {sorted(layout)}'
+            )
+        benchmark = cls(directory)
         if benchmark.recipe.name != published:
             raise ValueError(
                 f'The {str(published)!r} download holds the {benchmark.recipe.name!r} benchmark'
@@ -109,16 +110,15 @@ class Benchmark:
         """The identity every generations and scores file of this benchmark names."""
         return self._digest
 
-    @functools.cached_property
+    @property
     def max_suffix_length(self) -> int:
         """The most events a sample may hold: the longest suffix a case of the benchmark has.
 
         A prefix holds at least one event, so this is the longest case over the three splits
-        minus one. It is read off the test split too, but only this integer leaves it.
+        minus one, stored when the benchmark is written. It is read off the test split too, but
+        only this integer leaves it.
         """
-        logs = (self.train, self.validation, read_test_split(self))
-        lengths = np.concatenate([np.diff(log.case_offsets()) for log in logs])
-        return int(lengths.max()) - 1
+        return self._max_suffix_length
 
     @property
     def scorer(self) -> scorer_lib.Scorer:
@@ -143,7 +143,7 @@ def write(
     test: log_lib.Log,
     scorer: scorer_lib.Scorer,
 ) -> Benchmark:
-    """Write a benchmark directory, without its reference scores.
+    """Write a benchmark directory.
 
     Args:
         directory: The benchmark directory to create, which `Benchmark.from_directory` opens.
@@ -175,6 +175,10 @@ def write(
         soft=directory / _File.DECLARE_SOFT,
     )
     recipe.save(directory / _File.RECIPE)
+    # A prefix holds at least one event, so the longest suffix is the longest case minus one.
+    lengths = np.concatenate([np.diff(log.case_offsets()) for log in (train, validation, test)])
+    fields = {'max_suffix_length': int(lengths.max()) - 1}
+    (directory / _File.BENCHMARK).write_text(json.dumps(fields, indent=2, sort_keys=True) + '\n')
     return Benchmark(directory)
 
 
@@ -191,19 +195,3 @@ def read_test_split(benchmark: Benchmark) -> log_lib.Log:
         and scored on.
     """
     return splits.read_split(benchmark.directory / _File.TEST)
-
-
-def reference_scores_path(benchmark: Benchmark) -> pathlib.Path:
-    """The scores file of a benchmark's unconditional reference, written by `build`, read by
-    `skill`.
-
-    The reference scores sit outside the digest, since they are scored on the benchmark and name
-    its digest in their provenance.
-
-    Args:
-        benchmark: The benchmark.
-
-    Returns:
-        pathlib.Path: The reference scores file inside the benchmark directory.
-    """
-    return benchmark.directory / 'reference_scores.parquet'

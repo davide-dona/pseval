@@ -28,12 +28,12 @@ recipe = pseval.Recipe(
 | Field | Meaning |
 | --- | --- |
 | `separator` | The CSV field separator. |
-| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns renamed to `case_id`, `activity`, `resource`, and `timestamp`. |
+| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns renamed to `case_id`, `activity`, `resource`, and `timestamp`. The timestamps become each case's `case_start` and each event's `inter_event_minutes`. |
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. Empty by default. |
 | `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Empty by default, so every column is an event attribute. |
 
 The original log may not already hold a column named `case_id`, `activity`, `resource`,
-`timestamp`, or `inter_event_minutes` besides the four it renames. A case column may not be one
+`timestamp`, `case_start`, or `inter_event_minutes` besides the four it renames. A case column may not be one
 of those four, nor be named `shortest_prefix_length` or `events`, which the split format adds.
 
 `Protocol()` is the pseval protocol, the one every published benchmark uses. Change a field
@@ -48,13 +48,22 @@ from pseval import preprocessing
 benchmark = preprocessing.build(recipe, log_path='logs/mylog.csv', directory='benchmarks/mylog')
 ```
 
-`build` filters and splits the log, fits the scorer on train, writes the directory, and scores
-the reference model that `pseval.skill` compares with. It refuses a directory that already
-exists. Later, open the benchmark with:
+`build` filters and splits the log, fits the scorer on train, and writes the directory. It
+refuses a directory that already exists. Later, open the benchmark with:
 
 ```python
 benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
 ```
+
+`pseval.skill` compares a model's scores with the scores of a reference model, which a published
+benchmark ships with. For your own benchmark, score the reference once and keep its scores file
+beside your other results:
+
+```python
+pseval.score_reference(benchmark, path='reference_scores.parquet')
+```
+
+Like `pseval.score`, it takes `workers` and `device` arguments.
 
 The directory stores the recipe as `recipe.json`, so it records exactly how it was made. To
 build again from that file, read it with `pseval.Recipe.load(path)`. Loading requires

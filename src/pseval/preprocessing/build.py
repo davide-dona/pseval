@@ -1,32 +1,25 @@
 import pathlib
-import tempfile
-
-import torch
 
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.benchmark import recipe as recipe_lib
-from pseval.generation import generate
 from pseval.metrics import scorer as scorer_lib
-from pseval.preprocessing import pipeline, reference
-from pseval.scoring import score
+from pseval.preprocessing import pipeline
 
 
 def build(
     recipe: recipe_lib.Recipe,
     log_path: str | pathlib.Path,
     directory: str | pathlib.Path,
-    *,
-    workers: int | None = None,
-    device: str | torch.device = 'cuda',
 ) -> benchmark_lib.Benchmark:
-    """Build a benchmark directory from an original log, its reference scores included.
+    """Build a benchmark directory from an original log.
+
+    Its reference scores, which `pseval.skill` compares with, are scored apart by
+    `pseval.score_reference`.
 
     Args:
         recipe: The benchmark's name, how to read its log, and its protocol.
         log_path: The original log the benchmark is built from, a CSV file.
         directory: The benchmark directory to create, which `Benchmark.from_directory` opens.
-        workers: Scoring processes for the reference, as `score` defaults them when None.
-        device: The device the reference's signature kernels are solved on.
 
     Returns:
         benchmark_lib.Benchmark: The benchmark just built.
@@ -36,7 +29,6 @@ def build(
         ValueError: If the log does not match the recipe's `source`.
     """
     log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
-    device = torch.device(device)
 
     # Filter and split the log, then fit the scorer on train.
     protocol = recipe.protocol
@@ -54,7 +46,7 @@ def build(
         declare_hard_min_confidence=protocol.declare_hard_min_confidence,
         declare_max_cardinality=protocol.declare_max_cardinality,
     )
-    benchmark = benchmark_lib.write(
+    return benchmark_lib.write(
         directory=directory,
         recipe=recipe,
         train=split.train,
@@ -62,21 +54,3 @@ def build(
         test=split.test,
         scorer=scorer,
     )
-
-    # Score the unconditional reference, used for the `skill` metric; its generations are not
-    # kept.
-    with tempfile.TemporaryDirectory() as temporary:
-        generations = generate.generate(
-            model=reference.Unconditional(train=benchmark.train, seed=reference.SEED),
-            benchmark=benchmark,
-            path=pathlib.Path(temporary) / 'generations.parquet',
-            model_name='unconditional',
-        )
-        score.score(
-            generations=generations,
-            benchmark=benchmark,
-            path=benchmark_lib.reference_scores_path(benchmark),
-            workers=workers,
-            device=device,
-        )
-    return benchmark

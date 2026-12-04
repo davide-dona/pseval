@@ -113,7 +113,8 @@ def score(
             initializer=_init_worker,
             initargs=(
                 generations,
-                benchmark_lib.read_test_split(benchmark),
+                # Only what scoring reads is sent to each worker, not every column of the split.
+                benchmark_lib.read_test_split(benchmark).core(),
                 benchmark.scorer,
                 device,
                 processes,
