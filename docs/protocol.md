@@ -11,8 +11,8 @@ one sees.
 Three filters drop whole cases.
 
 1. **Length outliers.** A case holding more events than the `max_length_percentile` (98.5)
-   percentile of case lengths in the whole log is dropped. That cutoff, minus one, is also the
-   benchmark's `max_suffix_length`, since a prefix holds at least one event.
+   percentile of case lengths in the whole log is dropped. The benchmark's `max_suffix_length`
+   is the longest case kept, minus one, since a prefix holds at least one event.
 2. **Duration outliers.** A case running longer, first event to last, than the
    `max_duration_percentile` (99.9) percentile of case durations is dropped. Such a case usually
    comes from a broken timestamp rather than a slow process.
@@ -50,9 +50,9 @@ exception is a test case that started before the separation: its prefixes ending
 separation would be predicted by a model trained on cases from their future. Its shortest scored
 prefix is therefore the first one holding an event after the separation.
 
-Every split stores this as the `shortest_prefix_length` column, repeated on each event of a
-case. It is 1 on every train and validation case and on every test case that started at or after
-the separation. `Log.prefix_refs()` returns exactly the scored prefixes of a split.
+Every split stores this as the `shortest_prefix_length` column, once per case. It is 1 on every
+train and validation case and on every test case that started at or after the separation.
+`Log.prefix_refs()` returns exactly the scored prefixes of a split.
 
 ## What is fitted on train
 

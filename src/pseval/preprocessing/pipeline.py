@@ -3,7 +3,6 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from pseval import log as log_lib
 from pseval.benchmark import recipe as recipe_lib
 from pseval.preprocessing import filters
 from pseval.preprocessing import split as split_lib
@@ -17,12 +16,14 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame
         path: The original log, a CSV file.
 
     Returns:
-        The log as read, one row per event. The case and text columns are text, the other
-        columns as pandas infers them, and the timestamp parsed.
+        The log as read, one row per event, the case columns repeated on every event of a case.
+        The case id and text columns are text, the other columns as pandas infers them, and the
+        timestamp parsed.
 
     Raises:
         ValueError: If a column other than the source's structural ones already holds a canonical
-            name, which the renaming would duplicate.
+            name, which the renaming would duplicate, or a case column is not one of the other
+            columns or varies within a case.
     """
     log = pd.read_csv(
         path,
@@ -35,17 +36,27 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame
         source.resource_column: 'resource',
         source.timestamp_column: 'timestamp',
     }
-    canonical = {*renaming.values(), 'inter_event_minutes', log_lib.SHORTEST_PREFIX_LENGTH}
-    clashing = sorted(canonical.intersection(log.columns.difference(list(renaming))))
+    attributes = log.columns.difference(list(renaming))
+    canonical = {*renaming.values(), 'inter_event_minutes'}
+    clashing = sorted(canonical.intersection(attributes))
     if clashing:
         raise ValueError(f'The original log already has the canonical columns {clashing}')
+    # A case column must be an attribute column, so neither structural nor canonical.
+    invalid = sorted(set(source.case_columns).difference(attributes))
+    if invalid:
+        raise ValueError(f'The case columns {invalid} are not attribute columns of the log')
     log = log.rename(columns=renaming)
+    if source.case_columns:
+        counts = log.groupby('case_id')[list(source.case_columns)].nunique(dropna=False)
+        varying = counts.columns[(counts > 1).any()].tolist()
+        if varying:
+            raise ValueError(f'The case columns {varying} vary within a case')
     log['timestamp'] = pd.to_datetime(log['timestamp'], format='mixed')
     return log
 
 
 def length_cutoff(protocol: recipe_lib.Protocol, log: pd.DataFrame) -> int:
-    """The case length above which a case is dropped, also the most events a sample may hold.
+    """The case length above which a case is dropped.
 
     Args:
         protocol: The protocol, setting the length percentile.
@@ -58,7 +69,11 @@ def length_cutoff(protocol: recipe_lib.Protocol, log: pd.DataFrame) -> int:
 
 
 def split_log(
-    protocol: recipe_lib.Protocol, log: pd.DataFrame, *, max_length: int
+    protocol: recipe_lib.Protocol,
+    log: pd.DataFrame,
+    *,
+    max_length: int,
+    case_columns: tuple[str, ...],
 ) -> split_lib.OutOfTimeSplit:
     """Filter, sort, and split an original log.
 
@@ -71,6 +86,7 @@ def split_log(
         protocol: The protocol, setting the filter percentiles and the split.
         log: The original log as read by `read_original`.
         max_length: The case length cutoff, from `length_cutoff` on the same log.
+        case_columns: The case attribute columns, constant within every case.
 
     Returns:
         split_lib.OutOfTimeSplit: The split of the kept cases.
@@ -94,4 +110,5 @@ def split_log(
         validation_fraction=protocol.validation_fraction,
         test_fraction=protocol.test_fraction,
         seed=protocol.split_seed,
+        case_columns=case_columns,
     )

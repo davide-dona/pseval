@@ -8,9 +8,9 @@ part of the model author's workflow, and the only code that builds benchmarks.
 | Module | Owns |
 | --- | --- |
 | `filters.py` | Case duration and length measures and the case filters. |
-| `split.py` | Log sorting, inter-event minutes, and `OutOfTimeSplit`, whose three splits carry `log.SHORTEST_PREFIX_LENGTH`. |
+| `split.py` | Log sorting, inter-event minutes, and `OutOfTimeSplit`, whose three splits are `Log`s holding each case's shortest scored prefix length. |
 | `pipeline.py` | Reading an original log by its `Source`, and by the `Protocol` `length_cutoff` and `split_log`, the full filter, sort, and split order, returning an `OutOfTimeSplit`. |
-| `build.py` | `build`, the only way to make a benchmark: it fits the scorer on train, sets the sample length cap, hands every piece to `benchmark.write`, and scores the reference. |
+| `build.py` | `build`, the only way to make a benchmark: it fits the scorer on train, hands every piece to `benchmark.write`, and scores the reference. |
 | `reference.py` | `Unconditional`, the reference model whose scores every benchmark stores for `skill`. |
 
 Preprocessing consumes the recipe but defines none of it: `Recipe`, `Source`, `Protocol`, and
@@ -24,8 +24,10 @@ Preprocessing consumes the recipe but defines none of it: `Recipe`, `Source`, `P
   the recipe: `read_original` the `Source`, the filters, split, and `Scorer.fit` the `Protocol`.
 - `read_original` renames the `Source`'s structural columns to the canonical ones and refuses a
   log whose other columns already hold a canonical name (`case_id`, `activity`, `resource`,
-  `timestamp`, `inter_event_minutes`, or `log.SHORTEST_PREFIX_LENGTH`), which the renaming or the
-  split would duplicate.
+  `timestamp`, or `inter_event_minutes`), which the renaming or the split would duplicate. It
+  also refuses a `Source.case_columns` entry that is not one of those other columns, or that
+  varies within a case. The split moves the case columns from the events to the cases, once per
+  case.
 - `split_log` fixes the order: outlier percentiles of duration and length on the log as read,
   then the late-start filter on what they leave, then sorting, inter-event minutes, and the
   split. Reordering these steps changes which cases survive.
@@ -42,8 +44,9 @@ Preprocessing consumes the recipe but defines none of it: `Recipe`, `Source`, `P
   length per case (1 on train and validation), so an out-of-time validation with its own
   crossing cases would change `split.py` alone.
 - Everything fitted, the vocabulary, both Declare models, and the signature kernel calibration,
-  is fitted on train alone through `Scorer.fit`. The sample length cap is not fitted: it is the
-  case length cutoff, a filter read off the full log, minus one, since a prefix holds an event.
+  is fitted on train alone through `Scorer.fit`. The sample length cap is not set by `build`:
+  `Benchmark` derives it from the splits (see the benchmark guide), and the case length cutoff is
+  a filter only.
 - A build must be deterministic: stable sorts, seeds from the protocol, and canonical outputs. To
   check a benchmark, build from its `recipe.json` and original log into a scratch directory and
   compare the two digests. The Parquet bytes depend on the locked pandas and pyarrow versions, so build

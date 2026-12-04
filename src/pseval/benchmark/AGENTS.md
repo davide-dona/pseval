@@ -1,7 +1,7 @@
 # Benchmark Guide
 
-A benchmark is one directory: the splits a model learns from and is tested on, the sample length
-cap, the scorer fitted on train, the recipe it was built from, and the reference scores. This
+A benchmark is one directory: the splits a model learns from and is tested on, the scorer fitted
+on train, the recipe it was built from, and the reference scores. This
 package owns that format, writing and reading it, the recipe, and reaching the published
 benchmarks on the Hub; nothing else names its files. The user-facing side is documented in
 [`docs/benchmarks.md`](../../../docs/benchmarks.md) and
@@ -12,14 +12,13 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
 | Module | Owns |
 | --- | --- |
 | `recipe.py` | `Recipe` (`name`, `source`, `protocol`), `Source` (how to read the original log), `Protocol` (every protocol constant), `BenchmarkName`, `log_digest`, and the recipe's strict JSON form. |
-| `splits.py` | The split Parquet format: `write_split` and `read_split`, the same for all three splits. |
+| `splits.py` | The split Parquet format and its column names: `write_split` and `read_split`, the same for all three splits. |
 | `benchmark.py` | The directory format: `write`, `Benchmark` with `from_directory` and `from_hub`, and the gated `read_test_split` and `reference_scores_path`. |
 | `hub.py` | The Hugging Face Hub: the repository, the pinned commit, `Published`, the pinned digests, `download`, and `expected_digest`. Nothing else touches the network. |
 
 ## Contracts
 
-- A benchmark is one directory: the files of `_File` (three Parquet splits, `task.json`,
-  `scorer.json`, `declare_hard.json`, `declare_soft.json`, and `recipe.json`) and
+- A benchmark is one directory: the files of `_File` (three Parquet splits, `scorer.json`, `declare_hard.json`, `declare_soft.json`, and `recipe.json`) and
   `reference_scores.parquet`. `_File` is private to `benchmark.py`: only `write` and `Benchmark`
   use it, and `preprocessing.build` hands the fitted pieces to `write` without naming a file.
 - Hub and local are two entry points over one directory format. `Benchmark.from_directory`
@@ -32,9 +31,12 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
   through `pseval`, beside `Benchmark`, whose `recipe` returns one. `log_digest` is the one way to
   digest an original log: users fill `Source.log_digest` with it and `build` checks the log with
   it.
-- `recipe.json` is what the build was asked; `task.json` is what it derived
-  (`max_suffix_length`). `Recipe.load` requires every field of every object: dataclass defaults
-  serve Python construction only, so a stored recipe never takes a later release's default.
+- `recipe.json` is what the build was asked; everything derived from it is either stored in its
+  own file or derived again at load. `Recipe.load` requires every field of every object:
+  dataclass defaults serve Python construction only, so a stored recipe never takes a later
+  release's default.
+- `max_suffix_length` is derived, not stored: the longest case over the three splits minus one.
+  `Benchmark` reads the test split to compute it, and only that integer leaves it.
 - Every split stores the benchmark's `Provenance` in its metadata: the log's digest, read off
   `recipe.source` by `write`. The splits must hold the same provenance.
 - The digest is `provenance.digest_files` over the `_File` members, computed at load, and is the
@@ -48,10 +50,14 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
   stays out of the `Benchmark` API: `read_test_split` is called only by `generation` and
   `scoring`, and `reference_scores_path` only by `build` and `skill`. Neither is exported from
   `pseval`; never expose either through a `Benchmark` attribute.
-- All three splits share one schema: the structural columns `pseval.log.Log` documents
-  (`case_id`, `activity`, `resource`, `timestamp`, `inter_event_minutes`), every other column
-  under its original log name, and `log.SHORTEST_PREFIX_LENGTH`. `Log` owns that column: it turns
-  it into the split's scored prefixes and drops it from the events a model sees.
+- All three splits share one schema, one row per case in log order, and `splits.py` alone names
+  its columns: `case_id`, then `shortest_prefix_length`, then the recipe's `Source.case_columns`
+  under their original names, then `events`, a list of structs holding the case's events with
+  the event columns `pseval.log.Log` documents. It maps one to one onto `Log`: the case columns
+  are `cases()`, the list offsets `case_offsets()`, the list values `events()`, and
+  `shortest_prefix_length` is `shortest_prefix_lengths()`. `splits.check_case_columns` refuses a
+  case column named `shortest_prefix_length` or `events`, and `write` calls it before creating
+  the directory.
 - A recipe lives in its benchmark, as `recipe.json`, so the Hub is the one source of the
   published recipes. To change the protocol, edit the recipe of the current release's benchmark
   and build from it.

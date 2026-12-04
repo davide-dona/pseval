@@ -17,8 +17,8 @@ rows, the samples then the observed suffix last.
 | `catalog.py` | `FAMILIES`, and `METRIC_NAMES` and `PROPER_METRIC_NAMES` derived from it. |
 | `inputs.py` | `Pairing`, a prefix and its `K + 1` suffixes in vocabulary codes and flat arrays, and `MetricInputs`: a pairing and the values its metrics share. |
 | `definitions/` | One module per metric family: its function, mapping `MetricInputs` to a tuple of its column values in `FAMILY` order, and its `FAMILY`, the only place a column is named. |
-| `functions/` | Pure numeric helpers: scoring rules and randomized PIT. |
-| `signature.py` | `SignatureKernel` and `Paths`: vectorized path embedding, train calibration, and batched Gram matrices. |
+| `functions/` | Pure numeric helpers: scoring rules, randomized PIT, and the signature kernel solver, `pair_kernels`. |
+| `signature.py` | `SignatureKernel` and `Paths`: train calibration, vectorized path embedding, and batched Gram matrices from `pair_kernels`. |
 
 ## Contracts
 
@@ -62,6 +62,6 @@ rows, the samples then the observed suffix last.
 - The PIT noise is seeded from the prefix alone, so a score never depends on the batch or the
   worker that computed it.
 - The signature kernel has the linear static kernel and the fixed `PATH_SCALE`; only the time
-  scale is fitted. pySigLib's polynomial solver computes it on the current CUDA device, in
-  float64, since the kernel of a long suffix with itself exceeds the float32 range. Pairs of
+  scale is fitted. pySigLib's polynomial solver computes it on the device the caller passes,
+  never stored with the calibration, in float64, since the kernel of a long suffix with itself exceeds the float32 range. Pairs of
   paths with different lengths share a solver call by repeating each path's last point.

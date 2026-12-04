@@ -38,8 +38,8 @@ def add_inter_event_minutes(log: pd.DataFrame) -> pd.DataFrame:
 
 @dataclasses.dataclass(frozen=True)
 class OutOfTimeSplit:
-    """A log split out of time, every split the rows of some cases of the log with the
-    `log_lib.SHORTEST_PREFIX_LENGTH` column added.
+    """A log split out of time, every split some whole cases of the log with their shortest
+    scored prefix lengths.
 
     Attributes:
         train: The cases finished before the separation and not drawn for validation, every
@@ -50,13 +50,18 @@ class OutOfTimeSplit:
             the shortest scored prefix is the first reaching past it, on every other case 1.
     """
 
-    train: pd.DataFrame
-    validation: pd.DataFrame
-    test: pd.DataFrame
+    train: log_lib.Log
+    validation: log_lib.Log
+    test: log_lib.Log
 
 
 def out_of_time_split(
-    log: pd.DataFrame, *, validation_fraction: float, test_fraction: float, seed: int
+    log: pd.DataFrame,
+    *,
+    validation_fraction: float,
+    test_fraction: float,
+    seed: int,
+    case_columns: tuple[str, ...],
 ) -> OutOfTimeSplit:
     """Split a log out of time into train and test, and sample validation from train.
 
@@ -70,6 +75,8 @@ def out_of_time_split(
         validation_fraction: Fraction of all cases drawn from the train cases for validation.
         test_fraction: Fraction of all cases the separation time is placed at.
         seed: Seed choosing the validation cases.
+        case_columns: The case attribute columns, constant within every case, which move from
+            the events to the cases.
 
     Returns:
         The three splits, each with its shortest scored prefix lengths.
@@ -86,7 +93,7 @@ def out_of_time_split(
 
     # The train cases are those finishing before the first test case's start
     train_cases = stops_ts.index[stops_ts.values < separation_ts]
-    train = log[log['case_id'].isin(train_cases)].assign(**{log_lib.SHORTEST_PREFIX_LENGTH: 1})
+    train = log[log['case_id'].isin(train_cases)]
 
     # The test cases are those still running at the separation, including the crossing ones
     # ranked before the first test case.
@@ -98,9 +105,6 @@ def out_of_time_split(
     shortest_prefix_lengths = _shortest_prefix_lengths(
         split=test, separation_ts=separation_ts, crossing=crossing
     )
-    test = test.assign(
-        **{log_lib.SHORTEST_PREFIX_LENGTH: test['case_id'].map(shortest_prefix_lengths)}
-    )
 
     # The validation cases are a seeded random sample of the train cases.
     validation_share = validation_fraction / (1 - test_fraction)
@@ -109,11 +113,39 @@ def out_of_time_split(
     validation_cases = rng.choice(
         train_cases, size=int(len(train_cases) * validation_share), replace=False
     )
+    # Every train and validation prefix is scored.
+    every_prefix = pd.Series(1, index=pd.Index(train_cases))
+    in_validation = train['case_id'].isin(validation_cases)
     return OutOfTimeSplit(
         # The remaining train cases are those not drawn for validation
-        train=train[~train['case_id'].isin(validation_cases)],
-        validation=train[train['case_id'].isin(validation_cases)],
-        test=test,
+        train=_log(
+            train[~in_validation],
+            case_columns=case_columns,
+            shortest_prefix_lengths=every_prefix,
+        ),
+        validation=_log(
+            train[in_validation],
+            case_columns=case_columns,
+            shortest_prefix_lengths=every_prefix,
+        ),
+        test=_log(test, case_columns=case_columns, shortest_prefix_lengths=shortest_prefix_lengths),
+    )
+
+
+def _log(
+    events: pd.DataFrame, *, case_columns: tuple[str, ...], shortest_prefix_lengths: pd.Series
+) -> log_lib.Log:
+    """Turn the rows of some whole cases, each case's rows consecutive, into a `Log` holding the
+    case columns once per case and the shortest scored prefix lengths, indexed by case, of its
+    cases."""
+    # A case starts at the first row and wherever the case differs from the row before.
+    starts = np.flatnonzero(events['case_id'].ne(events['case_id'].shift()).to_numpy())
+    cases = events.iloc[starts][['case_id', *case_columns]]
+    return log_lib.Log(
+        cases=cases,
+        events=events.drop(columns=['case_id', *case_columns]),
+        case_offsets=np.append(starts, len(events)),
+        shortest_prefix_lengths=shortest_prefix_lengths.loc[cases['case_id']].to_numpy(np.int64),
     )
 
 

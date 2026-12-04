@@ -8,6 +8,7 @@ from typing import Self
 import declarray
 import numpy as np
 import pandas as pd
+import torch
 
 from pseval import artifact
 from pseval import log as log_lib
@@ -60,9 +61,9 @@ class Scorer:
             ValueError: If the train split holds an activity named `UNK`.
         """
         train_vocabulary = vocabulary.Vocabulary.fit(train)
-        events = train.events()
-        activities = events['activity'].astype(str)
-        traces = activities.groupby(events['case_id'], sort=False).agg(list).tolist()
+        traces = [
+            trace.tolist() for trace in np.split(train.activities(), train.case_offsets()[1:-1])
+        ]
         hard = declarray.mine(
             traces,
             min_support=declare_hard_min_support,
@@ -122,7 +123,13 @@ class Scorer:
         """A checker of activity name traces against the soft Declare model."""
         return declarray.Checker(self.soft)
 
-    def score(self, log: log_lib.Log, forecasts: Sequence[forecast_lib.Forecast]) -> pd.DataFrame:
+    def score(
+        self,
+        log: log_lib.Log,
+        forecasts: Sequence[forecast_lib.Forecast],
+        *,
+        device: torch.device,
+    ) -> pd.DataFrame:
         """Score a batch of forecasts against the observed suffixes of their prefixes.
 
         The forecasts must have passed the checks of `pseval.model.sampling.forecast_batches`
@@ -132,6 +139,7 @@ class Scorer:
         Args:
             log: The split the prefixes were taken from.
             forecasts: The forecasts to score.
+            device: The device the signature kernels are solved on.
 
         Returns:
             pd.DataFrame: One scores row per forecast in input order: the `artifact.PREFIX_FIELDS`
@@ -145,6 +153,7 @@ class Scorer:
             soft_checker=self.soft_checker,
             kernel=self.kernel,
             alphabet=self.vocabulary.names,
+            device=device,
         )
         keys = pd.DataFrame(
             artifact.encode_prefix_refs([pairing.prefix_ref for pairing in pairings])

@@ -21,6 +21,9 @@ class Source:
         resource_column: The original column holding each event's resource, renamed `resource`.
         timestamp_column: The original column holding each event's time, renamed `timestamp`.
         text_columns: Further original columns read as text rather than inferred.
+        case_columns: Further original columns holding case attributes rather than event
+            attributes, each constant within every case. Every other column is an event
+            attribute.
     """
 
     log_digest: provenance_lib.Digest
@@ -30,6 +33,7 @@ class Source:
     resource_column: str
     timestamp_column: str
     text_columns: tuple[str, ...] = ()
+    case_columns: tuple[str, ...] = ()
 
 
 def log_digest(path: str | pathlib.Path) -> provenance_lib.Digest:
@@ -55,7 +59,7 @@ class Protocol:
         test_fraction: Fraction of all kept cases the train and test separation is placed at.
         split_seed: Seed choosing the validation cases.
         max_length_percentile: Percentile of case length, in events, above which a case is dropped,
-            measured on the whole log as read. It also caps the length of every sample.
+            measured on the whole log as read.
         max_duration_percentile: Percentile of case duration above which a case is dropped,
             measured on the whole log as read.
         min_observed_duration_percentile: Percentile of case duration, after the outlier filters,
@@ -123,6 +127,7 @@ class Recipe:
                 | {
                     'log_digest': provenance_lib.Digest(source['log_digest']),
                     'text_columns': tuple(source['text_columns']),
+                    'case_columns': tuple(source['case_columns']),
                 }
             ),
             protocol=Protocol(**_require_fields(fields['protocol'], Protocol)),

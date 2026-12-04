@@ -32,16 +32,25 @@ benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
 
 | File | Holds |
 | --- | --- |
-| `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per event. |
+| `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the benchmark was built from: name, original log, protocol. |
-| `task.json` | `max_suffix_length`, the most events a sample may hold. |
 | `scorer.json`, `declare_hard.json`, `declare_soft.json` | The scorer fitted on train. |
 | `reference_scores.parquet` | The reference model's scores, which `pseval.skill` compares with. |
 
-Every split stores the same columns: `case_id`, `activity`, `resource`, `timestamp`,
-`inter_event_minutes`, the other columns of the original log, and `shortest_prefix_length`,
-which marks the prefixes scored on each case (see [Protocol](protocol.md#scored-prefixes)).
-`pseval.Log` takes that last column out of the events it shows a model.
+Every split stores one row per case, in the order of case start, with the same columns:
+
+| Column | Holds |
+| --- | --- |
+| `case_id` | The case's id. |
+| `shortest_prefix_length` | The length of the case's shortest scored prefix (see [Protocol](protocol.md#scored-prefixes)). |
+| The recipe's case columns | The case attributes, under their original names. |
+| `events` | The case's events in time order, a list of structs holding `activity`, `resource`, `timestamp`, `inter_event_minutes`, and the other columns of the original log. |
+
+`pseval.Log` reads a split as a table of cases and a table of events: see
+[Models](models.md#what-a-model-reads).
+
+`benchmark.max_suffix_length`, the most events a sample may hold, is not stored: it is the
+longest case over the three splits minus one, since a prefix holds at least one event.
 
 `benchmark.digest` is a hash of every file except the reference scores. Every generations and
 scores file records the digest of the benchmark it came from, and pseval refuses to score or

@@ -11,12 +11,6 @@ from pseval import ragged
 # The id of a case, unique within a log.
 CaseId = NewType('CaseId', str)
 
-# The length of each case's shortest scored prefix, repeated on every event of the case and stored
-# on every split. It is 1 except on the test cases running across the split separation, whose
-# prefixes ending before it would be predicted with training data from their future. It is
-# protocol data, never a model input: `Log` takes it out of the events it keeps.
-SHORTEST_PREFIX_LENGTH = 'shortest_prefix_length'
-
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class PrefixRef:
@@ -40,12 +34,14 @@ class PrefixBatch:
 
     Attributes:
         prefix_refs: The prefixes, in the order the model must answer them.
-        events: The events of every prefix, one after another.
+        cases: `[prefixes]` rows, the case row of each prefix, with the columns of `Log.cases`.
+        events: The events of every prefix, one after another, with the columns of `Log.events`.
         prefix_offsets: `[prefixes + 1]` int64 row where each prefix starts, then the past-the-end
             row.
     """
 
     prefix_refs: tuple[PrefixRef, ...]
+    cases: pd.DataFrame
     events: pd.DataFrame
     prefix_offsets: np.ndarray
 
@@ -60,42 +56,68 @@ class PrefixBatch:
 class Log:
     """A log of cases, each a sequence of events, and the prefixes scored on it.
 
-    Its events hold the structural columns `case_id`, `activity`, `resource`, `timestamp`, and
-    `inter_event_minutes`, and every other column of the original log under its original name.
+    A case is one row of `cases()`, holding `case_id` and the case attributes of the original log
+    under their original names. Its events are the rows `case_offsets()[i]` to
+    `case_offsets()[i + 1]` of `events()`, in time order, holding the structural columns
+    `activity`, `resource`, `timestamp`, and `inter_event_minutes`, and every other column of the
+    original log under its original name.
     """
 
-    def __init__(self, events: pd.DataFrame) -> None:
+    def __init__(
+        self,
+        cases: pd.DataFrame,
+        events: pd.DataFrame,
+        case_offsets: np.ndarray,
+        shortest_prefix_lengths: np.ndarray,
+    ) -> None:
         """
         Args:
-            events: The split's events, each case's rows consecutive and in time order, with the
-                `SHORTEST_PREFIX_LENGTH` column.
+            cases: `[cases]` rows, one per case in log order, with a `case_id` column.
+            events: `[events]` rows, each case's events consecutive and in time order.
+            case_offsets: `[cases + 1]` row of `events` where each case starts, then the
+                past-the-end row.
+            shortest_prefix_lengths: `[cases]` the length of each case's shortest scored prefix.
 
         Raises:
-            ValueError: If a case's shortest scored prefix length varies across its events or is
-                below 1.
+            ValueError: If two cases share an id, the offsets do not span the events from row 0,
+                a case holds no event, or a shortest scored prefix length is below 1.
         """
-        cases = events['case_id'].astype(str).to_numpy(dtype=object)
-        # A case starts at the first row and wherever the case differs from the row before
-        starts = np.flatnonzero(np.append(True, cases[1:] != cases[:-1]))
-        # `[cases + 1]` row where each case starts, then the past-the-end row.
-        self._offsets = np.append(starts, len(events)).astype(np.int64)
-        # `[cases]` id of each case, in log order.
-        self._case_ids = cases[starts]
-        shortest = events[SHORTEST_PREFIX_LENGTH].to_numpy(np.int64)
-        # `[cases]` length of each case's shortest scored prefix.
-        self._shortest_lengths = shortest[starts]
-        if np.any(self._shortest_lengths < 1) or np.any(
-            shortest != self._shortest_lengths[ragged.ids(self._offsets)]
+        if not cases['case_id'].is_unique:
+            raise ValueError('Each case needs its own id')
+        case_offsets = np.asarray(case_offsets, dtype=np.int64)
+        shortest_prefix_lengths = np.asarray(shortest_prefix_lengths, dtype=np.int64)
+        if (
+            len(case_offsets) != len(cases) + 1
+            or case_offsets[0] != 0
+            or case_offsets[-1] != len(events)
         ):
+            raise ValueError(
+                f'{len(case_offsets)} case offsets do not span {len(events)} events from row 0 '
+                f'in {len(cases)} cases'
+            )
+        if np.any(np.diff(case_offsets) < 1):
+            raise ValueError('Each case needs at least one event')
+        if shortest_prefix_lengths.shape != (len(cases),) or np.any(shortest_prefix_lengths < 1):
             raise ValueError('Each case needs one shortest scored prefix length of at least 1')
-        self._events = events.drop(columns=SHORTEST_PREFIX_LENGTH)
+        self._cases = cases.reset_index(drop=True)
+        self._events = events.reset_index(drop=True)
+        # `[cases + 1]` row where each case starts, then the past-the-end row.
+        self._offsets = case_offsets
+        # `[cases]` id of each case, in log order.
+        self._case_ids = self._cases['case_id'].astype(str).to_numpy(dtype=object)
+        # `[cases]` length of each case's shortest scored prefix.
+        self._shortest_lengths = shortest_prefix_lengths
 
     def __len__(self) -> int:
         """How many events the log holds."""
         return len(self._events)
 
+    def cases(self) -> pd.DataFrame:
+        """A copy of the cases, one row per case in log order."""
+        return self._cases.copy()
+
     def events(self) -> pd.DataFrame:
-        """A copy of the events, one row per event."""
+        """A copy of the events, one row per event, each case's rows consecutive."""
         return self._events.copy()
 
     def case_ids(self) -> np.ndarray:
@@ -111,8 +133,17 @@ class Log:
         return self._minutes.copy()
 
     def case_offsets(self) -> np.ndarray:
-        """`[cases + 1]` int64 rows where each case starts."""
+        """`[cases + 1]` int64 row of `events()` where each case starts, then the past-the-end
+        row."""
         return self._offsets.copy()
+
+    def shortest_prefix_lengths(self) -> np.ndarray:
+        """`[cases]` int64 length of each case's shortest scored prefix.
+
+        It is 1 except on the test cases running across the split separation, whose prefixes
+        ending before it would be predicted with training data from their future.
+        """
+        return self._shortest_lengths.copy()
 
     def prefix_refs(self) -> list[PrefixRef]:
         """Reference the scored prefixes of this log, in log order.
@@ -146,11 +177,15 @@ class Log:
         Returns:
             PrefixBatch: The prefixes and their events, nothing past each prefix's last.
         """
-        starts = self._offsets[[self._case_index[ref.case_id] for ref in prefix_refs]]
+        case_index = np.fromiter(
+            (self._case_index[ref.case_id] for ref in prefix_refs), np.int64, len(prefix_refs)
+        )
+        starts = self._offsets[case_index]
         lengths = np.fromiter((ref.length for ref in prefix_refs), np.int64, len(prefix_refs))
         rows, prefix_offsets = ragged.gather(starts=starts, stops=starts + lengths)
         return PrefixBatch(
             prefix_refs=tuple(prefix_refs),
+            cases=self._cases.iloc[case_index].reset_index(drop=True),
             events=self._events.iloc[rows].reset_index(drop=True),
             prefix_offsets=prefix_offsets,
         )

@@ -1,7 +1,8 @@
 import pathlib
 import tempfile
 
-from pseval import log as log_lib
+import torch
+
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.benchmark import recipe as recipe_lib
 from pseval.generation import generate
@@ -16,6 +17,7 @@ def build(
     directory: str | pathlib.Path,
     *,
     workers: int | None = None,
+    device: str | torch.device = 'cuda',
 ) -> benchmark_lib.Benchmark:
     """Build a benchmark directory from an original log, its reference scores included.
 
@@ -24,15 +26,18 @@ def build(
         log_path: The original log the benchmark is built from, a CSV file.
         directory: The benchmark directory to create, which `Benchmark.from_directory` opens.
         workers: Scoring processes for the reference, as `score` defaults them when None.
+        device: The device the reference's signature kernels are solved on.
 
     Returns:
         benchmark_lib.Benchmark: The benchmark just built.
 
     Raises:
         FileExistsError: If `directory` exists.
-        ValueError: If the log's digest is not the recipe's `source.log_digest`.
+        ValueError: If the log's digest is not the recipe's `source.log_digest`, or the log
+            does not match the recipe's `source`.
     """
     log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
+    device = torch.device(device)
     if recipe_lib.log_digest(log_path) != recipe.source.log_digest:
         raise ValueError(f'{log_path} is not the log the {recipe.name} recipe names')
 
@@ -40,9 +45,14 @@ def build(
     protocol = recipe.protocol
     log = pipeline.read_original(source=recipe.source, path=log_path)
     max_length = pipeline.length_cutoff(protocol=protocol, log=log)
-    split = pipeline.split_log(protocol=protocol, log=log, max_length=max_length)
+    split = pipeline.split_log(
+        protocol=protocol,
+        log=log,
+        max_length=max_length,
+        case_columns=recipe.source.case_columns,
+    )
     scorer = scorer_lib.Scorer.fit(
-        train=log_lib.Log(split.train),
+        train=split.train,
         declare_hard_min_support=protocol.declare_hard_min_support,
         declare_hard_min_confidence=protocol.declare_hard_min_confidence,
         declare_max_cardinality=protocol.declare_max_cardinality,
@@ -53,8 +63,6 @@ def build(
         train=split.train,
         validation=split.validation,
         test=split.test,
-        # A prefix holds at least one event, so a suffix holds at most one less than its case.
-        max_suffix_length=max_length - 1,
         scorer=scorer,
     )
 
@@ -72,5 +80,6 @@ def build(
             benchmark=benchmark,
             path=benchmark_lib.reference_scores_path(benchmark),
             workers=workers,
+            device=device,
         )
     return benchmark

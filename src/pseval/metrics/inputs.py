@@ -6,6 +6,7 @@ from typing import Self
 
 import declarray
 import numpy as np
+import torch
 
 from pseval import log as log_lib
 from pseval import ragged
@@ -86,6 +87,7 @@ class MetricInputs:
         soft_checker: declarray.Checker,
         kernel: signature.SignatureKernel,
         alphabet: tuple[str, ...],
+        device: torch.device,
     ) -> list[Self]:
         """Compute the inputs for a batch of prefixes.
 
@@ -96,6 +98,7 @@ class MetricInputs:
             kernel: Signature kernel comparing the samples and observed suffix of each prefix,
                 jointly and by their activities alone.
             alphabet: The activity name of each vocabulary code.
+            device: The device the signature kernels are solved on.
 
         Returns:
             Metric inputs in input order. Empty input gives an empty list.
@@ -115,6 +118,7 @@ class MetricInputs:
                 kernel.embed_activities(codes=codes, offsets=offsets),
             ],
             groups=ragged.offsets([pairing.num_suffixes for pairing in pairings]),
+            device=device,
         )
         return [
             cls(

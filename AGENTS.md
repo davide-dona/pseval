@@ -36,7 +36,7 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| The split a model reads, its structural columns, its scored prefixes and their `shortest_prefix_length` column: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
+| The split a model reads, its cases, events, and case offsets, and its scored prefixes from each case's shortest prefix length: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
 | Model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
 | Recipes (`Source`, `Protocol`), the benchmark directory format, its digest, the split format, Hub and local loading, and the gated test split | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | Reading an original log, log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |

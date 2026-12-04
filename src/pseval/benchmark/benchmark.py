@@ -1,10 +1,9 @@
 import enum
 import functools
-import json
 import pathlib
 from typing import Self
 
-import pandas as pd
+import numpy as np
 import pyarrow.parquet as pq
 
 from pseval import log as log_lib
@@ -21,19 +20,14 @@ class _File(enum.StrEnum):
     TRAIN = 'train.parquet'
     VALIDATION = 'validation.parquet'
     TEST = 'test.parquet'
-    TASK = 'task.json'
     SCORER = 'scorer.json'
     DECLARE_HARD = 'declare_hard.json'
     DECLARE_SOFT = 'declare_soft.json'
     RECIPE = 'recipe.json'
 
 
-# The key of the length cap in the task file, which `write` writes and `Benchmark` reads.
-_MAX_SUFFIX_LENGTH_KEY = 'max_suffix_length'
-
-
 class Benchmark:
-    """One benchmark: a directory holding its splits, task, scorer, and recipe.
+    """One benchmark: a directory holding its splits, scorer, and recipe.
 
     Open a published benchmark with `from_hub` and a local one, built by
     `pseval.preprocessing.build`, with `from_directory`. `train` and `validation` are what a
@@ -59,8 +53,6 @@ class Benchmark:
         self._directory = directory
         self._recipe = recipe_lib.Recipe.load(directory / _File.RECIPE)
         self._digest = provenance_lib.digest_files(directory / file for file in _File)
-        task = json.loads((directory / _File.TASK).read_bytes())
-        self._max_suffix_length = int(task[_MAX_SUFFIX_LENGTH_KEY])
         self._scorer = scorer_lib.Scorer.load(
             path=directory / _File.SCORER,
             hard=directory / _File.DECLARE_HARD,
@@ -130,10 +122,16 @@ class Benchmark:
         """The identity every generations and scores file of this benchmark names."""
         return self._digest
 
-    @property
+    @functools.cached_property
     def max_suffix_length(self) -> int:
-        """The most events a sample may hold, the longest suffix a kept case can have."""
-        return self._max_suffix_length
+        """The most events a sample may hold: the longest suffix a case of the benchmark has.
+
+        A prefix holds at least one event, so this is the longest case over the three splits
+        minus one. It is read off the test split too, but only this integer leaves it.
+        """
+        logs = (self.train, self.validation, read_test_split(self))
+        lengths = np.concatenate([np.diff(log.case_offsets()) for log in logs])
+        return int(lengths.max()) - 1
 
     @property
     def scorer(self) -> scorer_lib.Scorer:
@@ -153,10 +151,9 @@ def write(
     directory: pathlib.Path,
     *,
     recipe: recipe_lib.Recipe,
-    train: pd.DataFrame,
-    validation: pd.DataFrame,
-    test: pd.DataFrame,
-    max_suffix_length: int,
+    train: log_lib.Log,
+    validation: log_lib.Log,
+    test: log_lib.Log,
     scorer: scorer_lib.Scorer,
 ) -> Benchmark:
     """Write a benchmark directory, without its reference scores.
@@ -164,11 +161,9 @@ def write(
     Args:
         directory: The benchmark directory to create, which `Benchmark.from_directory` opens.
         recipe: The recipe the benchmark is built from.
-        train: The train split's events, each case's rows consecutive and in time order, with the
-            `log_lib.SHORTEST_PREFIX_LENGTH` column.
-        validation: The validation split's events, in the same form.
-        test: The test split's events, in the same form.
-        max_suffix_length: The most events a sample may hold.
+        train: The train split.
+        validation: The validation split.
+        test: The test split.
         scorer: The scorer fitted on train.
 
     Returns:
@@ -176,17 +171,18 @@ def write(
 
     Raises:
         FileExistsError: If `directory` exists.
+        ValueError: If a case column takes the name of a column the split format adds.
     """
+    for log in (train, validation, test):
+        splits.check_case_columns(log.cases().columns)
     directory.mkdir(parents=True)
     provenance = provenance_lib.Provenance(log=recipe.source.log_digest)
-    for file, events in (
+    for file, log in (
         (_File.TRAIN, train),
         (_File.VALIDATION, validation),
         (_File.TEST, test),
     ):
-        splits.write_split(events=events, path=directory / file, provenance=provenance)
-    task = {_MAX_SUFFIX_LENGTH_KEY: max_suffix_length}
-    (directory / _File.TASK).write_text(json.dumps(task, indent=4) + '\n')
+        splits.write_split(log=log, path=directory / file, provenance=provenance)
     scorer.save(
         path=directory / _File.SCORER,
         hard=directory / _File.DECLARE_HARD,

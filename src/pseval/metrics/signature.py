@@ -4,25 +4,16 @@ from collections.abc import Sequence
 from typing import Self
 
 import numpy as np
-import pysiglib
 import torch
 
 from pseval import ragged
+from pseval.metrics.functions import signature_kernel
 
 # Factor applied to every path, so an activity step has length 1/2. Scaling a path by `s` scales
 # signature level `m` by `s**m`, so it sets which levels dominate the kernel: at 1/2, swapping two
 # adjacent activities keeps the normalized kernel near 0.95, while unrelated suffixes fall
 # towards 0 as they grow.
 PATH_SCALE = 0.5
-
-# Highest polynomial degree pySigLib's solver keeps on each cell of the PDE grid.
-SOLVER_ORDER = 8
-
-# Upper bound on the grid cells of one solver call, which bounds its device memory.
-CHUNK_CELLS = 1 << 26
-
-# The current CUDA device, where kernels are solved.
-_DEVICE = torch.device('cuda')
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -51,8 +42,8 @@ class SignatureKernel:
     then steps its activity count. An activity path drops the waits: it is the counting path alone,
     with a zero time axis that the linear static kernel ignores, so both embeddings share solver
     calls. The time scale is fitted on the train split. Kernels are
-    solved by pySigLib's polynomial solver on CUDA, in float64, since the kernel of a long suffix
-    with itself exceeds the float32 range.
+    solved by pySigLib's polynomial solver on the device each call names, in float64, since the
+    kernel of a long suffix with itself exceeds the float32 range.
     """
 
     time_scale: float
@@ -148,7 +139,9 @@ class SignatureKernel:
         points *= PATH_SCALE
         return Paths(points=points, offsets=point_offsets, index=index)
 
-    def grams(self, embeddings: Sequence[Paths], groups: np.ndarray) -> list[list[np.ndarray]]:
+    def grams(
+        self, embeddings: Sequence[Paths], groups: np.ndarray, *, device: torch.device
+    ) -> list[list[np.ndarray]]:
         """Return the normalized kernel matrix of each group of suffixes under every embedding,
         solved in one batch.
 
@@ -158,6 +151,7 @@ class SignatureKernel:
             embeddings: The same `S` suffixes, each embedding them its own way, as `embed` and
                 `embed_activities` do.
             groups: `[G + 1]` suffix where each group starts, then the past-the-end suffix.
+            device: The device the kernels are solved on.
 
         Returns:
             list[list[np.ndarray]]: For each embedding, one symmetric `[P, P]` float64 matrix per
@@ -180,13 +174,14 @@ class SignatureKernel:
                 left.append(base + distinct[rows])
                 right.append(base + distinct[columns])
                 layouts.append((member_index, len(distinct)))
-        values = self._pairs(
+        values = signature_kernel.pair_kernels(
             points=np.concatenate([embedding.points for embedding in embeddings]),
             offsets=ragged.offsets(
                 np.concatenate([np.diff(embedding.offsets) for embedding in embeddings])
             ),
             left=np.concatenate([np.zeros(0, np.int64), *left]),
             right=np.concatenate([np.zeros(0, np.int64), *right]),
+            device=device,
         )
         if not np.isfinite(values).all():
             raise OverflowError('The signature kernel exceeds the float64 range')
@@ -204,55 +199,6 @@ class SignatureKernel:
             grams.append(normalized[np.ix_(index, index)])
         num_groups = len(groups) - 1
         return [grams[i * num_groups : (i + 1) * num_groups] for i in range(len(embeddings))]
-
-    def _pairs(
-        self, points: np.ndarray, offsets: np.ndarray, left: np.ndarray, right: np.ndarray
-    ) -> np.ndarray:
-        """Return the unnormalized signature kernel of each pair of paths.
-
-        Pairs are solved in chunks of similar grid size, each padded by repeating its paths'
-        last points, which adds zero increments and leaves the kernel unchanged.
-
-        Args:
-            points: `[N, 1 + alphabet]` points of every path, one path after another.
-            offsets: `[D + 1]` point where each path starts, then the past-the-end point.
-            left: `[P]` index of each pair's first path.
-            right: `[P]` index of each pair's second path.
-
-        Returns:
-            `[P]` float64 kernel values in pair order.
-        """
-        sizes, starts = np.diff(offsets), offsets[:-1]
-        points = torch.from_numpy(points).to(_DEVICE, torch.float64)
-
-        def padded(chosen: np.ndarray) -> torch.Tensor:
-            width = np.arange(sizes[chosen].max())
-            offsets = np.minimum(width[None, :], sizes[chosen, None] - 1)  # [B, width]
-            return points[torch.from_numpy(starts[chosen, None] + offsets).to(_DEVICE)]
-
-        swap = sizes[left] < sizes[right]
-        long, short = np.where(swap, right, left), np.where(swap, left, right)
-        order = np.lexsort((sizes[short], sizes[long]))
-        long, short = long[order], short[order]
-        # A chunk [start, stop) fits when (stop - start) * rows**2 cells of its longest path fit
-        # the budget. `latest[i]` is the earliest start a chunk ending at pair i may have, and it
-        # strictly increases since rows only grow along the sorted pairs.
-        capacity = CHUNK_CELLS // sizes[long] ** 2
-        latest = np.arange(1, len(order) + 1) - np.maximum(capacity, 1)
-        values = np.empty(len(order))
-        start = 0
-        while start < len(order):
-            stop = int(np.searchsorted(latest, start, side='right'))
-            values[start:stop] = pysiglib.sig_kernel(
-                padded(long[start:stop]),
-                padded(short[start:stop]),
-                method='polynomial',
-                order=SOLVER_ORDER,
-            ).cpu()
-            start = stop
-        unsorted = np.empty(len(order))
-        unsorted[order] = values
-        return unsorted
 
 
 def _distinct(offsets: np.ndarray, columns: Sequence[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:

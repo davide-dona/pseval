@@ -20,8 +20,9 @@ to the numbers a paper reports. It also scores validation prefixes in memory for
   `Scorer.score` scores without checking; `forecast_batches` checks forecasts once, right after
   sampling.
 - Workers are spawned, not forked, so each opens its own CUDA context. `score` reads the test
-  split once and sends it with the scorer to every worker, which opens its own generations file,
-  gets `1 / processes` of the GPU memory, and scores one block per task. Without `workers`,
+  split once and sends it with the scorer and the device to every worker, which opens its own
+  generations file, gets `1 / processes` of the device memory when the device is CUDA, and
+  scores one block per task. Without `workers`,
   one process per CPU starts, at most `MAX_DEFAULT_WORKERS`. Results are written in file order.
 - The scores file stores the `artifact.PREFIX_FIELDS` columns (`case_id`, `prefix_length`),
   `suffix_length`, then `METRIC_NAMES` as float64, and a `Provenance` with the generations' model name and

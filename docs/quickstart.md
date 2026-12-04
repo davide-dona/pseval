@@ -10,8 +10,8 @@ every scored test prefix and scores them. This page walks through that workflow 
 uv add git+https://github.com/davide-dona/pseval@v1.0.0
 ```
 
-Scoring computes a signature kernel on the GPU, so `validate`, `score`, and building a benchmark
-need a CUDA device.
+Scoring computes a signature kernel on a CUDA device by default. `validate`, `score`, and
+`pseval.preprocessing.build` take a `device` argument, and `device='cpu'` also works, only slower.
 
 ## Evaluate a model
 

@@ -15,8 +15,8 @@ from pseval.generation import store as generation_store
 from pseval.metrics import scorer as scorer_lib
 from pseval.scoring import store as scoring_store
 
-# The most scoring processes started when none are asked for. Each opens its own CUDA context on
-# the shared device and gets an equal share of its memory.
+# The most scoring processes started when none are asked for. On a CUDA device, each opens its own
+# CUDA context there and gets an equal share of its memory.
 MAX_DEFAULT_WORKERS = 8
 
 
@@ -27,6 +27,7 @@ class _Worker:
     generations: generation_store.GenerationsReader
     test: log_lib.Log
     scorer: scorer_lib.Scorer
+    device: torch.device
 
 
 # Set by `_init_worker` in each pool process and read by `_score_block` there.
@@ -37,21 +38,28 @@ def _init_worker(
     generations: pathlib.Path,
     test: log_lib.Log,
     scorer: scorer_lib.Scorer,
+    device: torch.device,
     processes: int,
 ) -> None:
     global _worker
-    # Set a limit on the GPU memory fraction per process, to avoid OOM errors
-    torch.cuda.set_per_process_memory_fraction(1 / processes)
+    if device.type == 'cuda':
+        # Each process gets an equal share of the device memory, so none runs out of it.
+        torch.cuda.set_per_process_memory_fraction(1 / processes, device)
     _worker = _Worker(
         generations=generation_store.GenerationsReader(generations),
         test=test,
         scorer=scorer,
+        device=device,
     )
 
 
 def _score_block(index: int) -> pd.DataFrame:
     """Score one block of the generations file, one scores row per prefix."""
-    return _worker.scorer.score(log=_worker.test, forecasts=_worker.generations.read_block(index))
+    return _worker.scorer.score(
+        log=_worker.test,
+        forecasts=_worker.generations.read_block(index),
+        device=_worker.device,
+    )
 
 
 def score(
@@ -60,6 +68,7 @@ def score(
     path: str | pathlib.Path,
     *,
     workers: int | None = None,
+    device: str | torch.device = 'cuda',
 ) -> pathlib.Path:
     """Score a generations file and write the scores file.
 
@@ -73,6 +82,7 @@ def score(
         benchmark: The benchmark it was generated on.
         path: Destination file. An existing file is replaced only once scoring succeeds.
         workers: Scoring processes, one per CPU up to `MAX_DEFAULT_WORKERS` when None.
+        device: The device the signature kernels are solved on.
 
     Returns:
         pathlib.Path: `path`.
@@ -82,6 +92,7 @@ def score(
             left as it was.
     """
     generations, path = pathlib.Path(generations), pathlib.Path(path)
+    device = torch.device(device)
     with generation_store.GenerationsReader(generations) as file:
         file.provenance.require_benchmark_digest(benchmark.digest)
         model = file.provenance.model
@@ -95,7 +106,7 @@ def score(
     with (
         scoring_store.ScoresWriter(path, provenance) as writer,
         tqdm.tqdm(total=num_prefixes, desc='Scoring', unit='prefix') as progress,
-        # Spawned rather than forked, so each process can open its own CUDA context
+        # Spawned rather than forked, so each process can open its own CUDA context.
         futures.ProcessPoolExecutor(
             max_workers=processes,
             mp_context=multiprocessing.get_context('spawn'),
@@ -104,6 +115,7 @@ def score(
                 generations,
                 benchmark_lib.read_test_split(benchmark),
                 benchmark.scorer,
+                device,
                 processes,
             ),
         ) as executor,

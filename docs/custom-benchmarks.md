@@ -32,9 +32,11 @@ recipe = pseval.Recipe(
 | `separator` | The CSV field separator. |
 | `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns renamed to `case_id`, `activity`, `resource`, and `timestamp`. |
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. Empty by default. |
+| `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Empty by default, so every column is an event attribute. |
 
 The original log may not already hold a column named `case_id`, `activity`, `resource`,
-`timestamp`, `inter_event_minutes`, or `shortest_prefix_length` besides the four it renames.
+`timestamp`, or `inter_event_minutes` besides the four it renames. A case column may not be one
+of those four, nor be named `shortest_prefix_length` or `events`, which the split format adds.
 
 `Protocol()` is the pseval protocol, the one every published benchmark uses. Change a field
 only if you mean to evaluate under a different protocol; [Protocol](protocol.md) explains what

@@ -1,4 +1,5 @@
 import pandas as pd
+import torch
 
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.metrics import catalog
@@ -12,6 +13,7 @@ def validate(
     *,
     num_samples: int = 32,
     batch_size: int = 256,
+    device: str | torch.device = 'cuda',
 ) -> summary_lib.Summary:
     """Score a model on every validation prefix.
 
@@ -20,6 +22,7 @@ def validate(
         benchmark: The benchmark whose validation split to read.
         num_samples: Samples per prefix, at least two.
         batch_size: Prefixes per `sample` call.
+        device: The device the signature kernels are solved on.
 
     Returns:
         summary_lib.Summary: Every metric's equal-weight mean over the validation prefixes, overall
@@ -29,10 +32,11 @@ def validate(
         ValueError: If `num_samples` is below two, or if a forecast fails the
             checks of `pseval.model.sampling.forecast_batches`, such as the benchmark's length cap.
     """
+    device = torch.device(device)
     log = benchmark.validation
     # Score batch by batch, so only one batch of samples is held in memory
     scored_batches = [
-        benchmark.scorer.score(log=log, forecasts=batch)
+        benchmark.scorer.score(log=log, forecasts=batch, device=device)
         for batch in sampling.forecast_batches(
             model=model,
             log=log,
