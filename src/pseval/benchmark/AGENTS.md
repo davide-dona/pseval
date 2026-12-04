@@ -18,10 +18,10 @@ benchmarks on the Hub; nothing else names its files. The user-facing side is doc
 ## Contracts
 
 - A benchmark is one directory holding exactly the files of `_File`: three Parquet splits,
-  `scorer.json`, `declare_hard.json`, `declare_soft.json`, `recipe.json`, and `benchmark.json`.
-  `_File` is private to `benchmark.py`: only `write` and `Benchmark` use it, and
-  `preprocessing.build` hands the fitted pieces to `write` without naming a file. Results scored
-  on a benchmark, the reference scores included, are never stored in its directory.
+  `scorer.json`, `declare.json`, `recipe.json`, and `benchmark.json`. `_File` is private to
+  `benchmark.py`: only `write` and `Benchmark` use it, and `preprocessing.build` hands the fitted
+  pieces to `write` without naming a file. Results scored on a benchmark, the reference scores
+  included, are never stored in its directory.
 - Hub and local are two entry points over one directory format. `Benchmark.from_directory`
   opens any directory and checks no name. `Benchmark.from_hub` downloads through `hub.download_benchmark`,
   requires the download to hold exactly those files, opens the directory, and requires its

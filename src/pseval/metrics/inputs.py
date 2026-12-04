@@ -70,21 +70,17 @@ class MetricInputs:
     # [K + 1, K + 1] normalized signature kernel between the activities of the samples and, last,
     # of the observed suffix.
     activity_gram: np.ndarray
-    # [K] Whether the prefix completed by each sample satisfies the hard Declare model.
+    # [K] Whether the prefix completed by each sample satisfies the Declare model.
     sample_full_conformance: np.ndarray
-    # Whether the prefix completed by its observed suffix satisfies the hard Declare model.
+    # Whether the prefix completed by its observed suffix satisfies the Declare model.
     observed_full_conformance: float
-    # [K + 1, R] Whether the prefix completed by each sample and, last, by the observed suffix
-    # witnesses each soft Declare rule.
-    soft_witnesses: np.ndarray
 
     @classmethod
     def of_batch(
         cls,
         pairings: Sequence[Pairing],
         *,
-        hard_checker: declarray.Checker,
-        soft_checker: declarray.Checker,
+        declare_checker: declarray.Checker,
         kernel: signature.SignatureKernel,
         alphabet: tuple[str, ...],
         device: torch.device,
@@ -93,8 +89,7 @@ class MetricInputs:
 
         Args:
             pairings: Prefixes, their samples, and their observed suffixes.
-            hard_checker: Checks full conformance of each prefix completed by each suffix.
-            soft_checker: Checks which soft rules each prefix completed by each suffix witnesses.
+            declare_checker: Checks full conformance of each prefix completed by each suffix.
             kernel: Signature kernel comparing the samples and observed suffix of each prefix,
                 jointly and by their activities alone.
             alphabet: The activity name of each vocabulary code.
@@ -105,10 +100,9 @@ class MetricInputs:
         """
         if not pairings:
             return []
-        # Encoded once, so neither checker hashes an activity name.
+        # Encoded, so the checker never hashes an activity name.
         traces = _completed_traces(pairings=pairings, alphabet=alphabet)
-        conformances = _per_prefix(values=hard_checker.check(traces).full, pairings=pairings)
-        witnesses = _per_prefix(values=soft_checker.witnesses(traces), pairings=pairings)
+        conformances = _per_prefix(values=declare_checker.check(traces).full, pairings=pairings)
         codes = np.concatenate([pairing.codes for pairing in pairings])
         minutes = np.concatenate([pairing.inter_event_minutes for pairing in pairings])
         offsets = ragged.offsets(np.concatenate([pairing.lengths for pairing in pairings]))
@@ -128,12 +122,10 @@ class MetricInputs:
                 activity_gram=activity_gram,
                 sample_full_conformance=conformance[:-1],
                 observed_full_conformance=float(conformance[-1]),
-                soft_witnesses=soft_witnesses,
             )
-            for pairing, conformance, soft_witnesses, gram, activity_gram in zip(
+            for pairing, conformance, gram, activity_gram in zip(
                 pairings,
                 conformances,
-                witnesses,
                 signature_grams,
                 activity_grams,
                 strict=True,

@@ -1,22 +1,6 @@
 import numpy as np
 
 
-def fair_brier(samples: np.ndarray, observed: np.ndarray) -> np.ndarray:
-    """Return the fair Brier score of each binary event, `(p - y)^2 - p (1 - p) / (K - 1)`, where
-    `p` is the share of samples in which it occurs. It equals the fair energy score under the 0/1
-    distance.
-
-    Args:
-        samples: `[K, E]` whether each event occurs in each of at least two samples.
-        observed: `[E]` whether each event occurs in the observation.
-
-    Returns:
-        `[E]` the score of each event.
-    """
-    share = samples.mean(axis=0)  # [E]
-    return (share - observed) ** 2 - share * (1.0 - share) / (len(samples) - 1.0)
-
-
 def crps(samples: np.ndarray, observed: float) -> float:
     """Return the fair CRPS of scalar samples, `mean_i |x_i - y| - 1/2 mean_{i!=j} |x_i - x_j|`.
 

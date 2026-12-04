@@ -53,7 +53,7 @@ class Vocabulary:
 
         Returns:
             np.ndarray: `[N]` int64 code of each name, its index in `names`. A code is a
-            signature kernel axis and a letter of the alphabet the Declare checkers read.
+            signature kernel axis and a letter of the alphabet the Declare checker reads.
         """
         codes = self._index.get_indexer(names).astype(np.int64)
         # `UNK` is the last name, and `get_indexer` marks every other name with -1.

@@ -46,7 +46,7 @@ ships.
   face far shorter remaining times than test's. Every split stores its shortest scored prefix
   length per case (1 on train and validation), so an out-of-time validation with its own
   crossing cases would change `split.py` alone.
-- Everything fitted, the vocabulary, both Declare models, and the signature kernel calibration,
+- Everything fitted, the vocabulary, the Declare model, and the signature kernel calibration,
   is fitted on train alone through `Scorer.fit`. The sample length cap is not set by `build`:
   `benchmark.write` stores it from the splits (see the benchmark guide), and the case length cutoff is
   a filter only.

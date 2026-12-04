@@ -21,8 +21,7 @@ class _File(enum.StrEnum):
     VALIDATION = 'validation.parquet'
     TEST = 'test.parquet'
     SCORER = 'scorer.json'
-    DECLARE_HARD = 'declare_hard.json'
-    DECLARE_SOFT = 'declare_soft.json'
+    DECLARE = 'declare.json'
     RECIPE = 'recipe.json'
     BENCHMARK = 'benchmark.json'
 
@@ -42,8 +41,7 @@ class Benchmark:
         self._digest = provenance_lib.digest_files(directory / file for file in _File)
         self._scorer = scorer_lib.Scorer.load(
             path=directory / _File.SCORER,
-            hard=directory / _File.DECLARE_HARD,
-            soft=directory / _File.DECLARE_SOFT,
+            declare=directory / _File.DECLARE,
         )
 
     @classmethod
@@ -171,8 +169,7 @@ def write(
         splits.write_split(log=log, path=directory / file)
     scorer.save(
         path=directory / _File.SCORER,
-        hard=directory / _File.DECLARE_HARD,
-        soft=directory / _File.DECLARE_SOFT,
+        declare=directory / _File.DECLARE,
     )
     recipe.save(directory / _File.RECIPE)
     # A prefix holds at least one event, so the longest suffix is the longest case minus one.

@@ -42,7 +42,7 @@ benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
 | --- | --- |
 | `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the benchmark was built from: name, original log, protocol. |
-| `scorer.json`, `declare_hard.json`, `declare_soft.json` | The scorer fitted on train. |
+| `scorer.json`, `declare.json` | The scorer fitted on train. |
 | `benchmark.json` | `max_suffix_length`, the most events a sample may hold. |
 
 Every split stores one row per case, in the order of case start, with the same columns:

@@ -56,16 +56,11 @@ train and validation case and on every test case that started at or after the se
 
 ## What is fitted on train
 
-The scorer is fitted on the train split alone: the activity vocabulary, a hard and a soft Declare
-model, and the calibration of the signature kernel.
+The scorer is fitted on the train split alone: the activity vocabulary, a Declare model, and the
+calibration of the signature kernel.
 
 A **Declare constraint** is a rule over a finished case, such as "every `a` is eventually
-followed by a `b`". The two models differ in which constraints they keep:
-
-- The hard model keeps the constraints that hold across train: their support reaches
-  `declare_hard_min_support` (0.05) and their confidence reaches `declare_hard_min_confidence`
-  (1.0, so no train case violates them).
-- The soft model keeps every constraint at least one train case satisfies.
-
-`declare_max_cardinality` (2) caps the occurrence counts that cardinality constraints, such as
-"at most two `a`", can name in both models.
+followed by a `b`". The Declare model keeps the constraints that hold across train: their support
+reaches `declare_min_support` (0.05) and their confidence reaches `declare_min_confidence` (1.0,
+so no train case violates them). `declare_max_cardinality` (2) caps the occurrence counts that
+cardinality constraints, such as "at most two `a`", can name.

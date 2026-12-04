@@ -5,7 +5,6 @@ from pseval.metrics.definitions import (
     joint,
     remaining_time,
     suffix_length,
-    support,
 )
 
 # Every metric family, in scores file column order. Scoring rules are fair, each spread is the
@@ -17,7 +16,6 @@ FAMILIES = (
     suffix_length.FAMILY,
     remaining_time.FAMILY,
     conformance.FAMILY,
-    support.FAMILY,
 )
 
 # Every metric name, in scores file column order.

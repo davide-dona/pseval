@@ -48,8 +48,8 @@ class Protocol:
             measured on the whole log as read.
         min_observed_duration_percentile: Percentile of case duration, after the outlier filters,
             that a kept case must start at least that long before the end of the log.
-        declare_hard_min_support: Least non-vacuous support a hard Declare constraint reaches.
-        declare_hard_min_confidence: Least confidence a hard Declare constraint reaches.
+        declare_min_support: Least non-vacuous support a Declare constraint reaches.
+        declare_min_confidence: Least confidence a Declare constraint reaches.
         declare_max_cardinality: Largest occurrence count of the Declare cardinality templates.
     """
 
@@ -59,8 +59,8 @@ class Protocol:
     max_length_percentile: float = 98.5
     max_duration_percentile: float = 99.9
     min_observed_duration_percentile: float = 95.0
-    declare_hard_min_support: float = 0.05
-    declare_hard_min_confidence: float = 1.0
+    declare_min_support: float = 0.05
+    declare_min_confidence: float = 1.0
     declare_max_cardinality: int = 2
 
 

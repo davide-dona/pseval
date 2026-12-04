@@ -11,7 +11,7 @@ rows, the samples then the observed suffix last.
 
 | Module | Owns |
 | --- | --- |
-| `scorer.py` | `Scorer`: the vocabulary, Declare models, and kernel fitted on train, save, load, and batch scoring into scores rows. |
+| `scorer.py` | `Scorer`: the vocabulary, Declare model, and kernel fitted on train, save, load, and batch scoring into scores rows. |
 | `vocabulary.py` | `Vocabulary` and `UNK`: the train activities and `encode`, which codes names by their vocabulary index and any other name as `UNK`. |
 | `metric.py` | `Metric` and `MetricFamily`: a scores column and the definition function computing a family of them. |
 | `catalog.py` | `FAMILIES`, and `METRIC_NAMES` and `PROPER_METRIC_NAMES` derived from it. |
@@ -32,12 +32,11 @@ rows, the samples then the observed suffix last.
   that several columns use, and returns one expression per column in its `FAMILY` order.
 - `PROPER_METRIC_NAMES` are the fair scoring rules models are ranked on, lower is better. Every other
   column is a diagnostic and never ranks.
-- `MetricInputs.of_batch` makes one call per Declare checker, hard and soft, and one signature
-  kernel call per batch, for the joint and activity paths together, since each has a fixed cost
-  per call. Score batches, not single prefixes.
+- `MetricInputs.of_batch` makes one Declare checker call and one signature kernel call per
+  batch, for the joint and activity paths together, since each has a fixed cost per call. Score batches, not single prefixes.
 - Scoring works on vocabulary codes, never on names. `Scorer` encodes each forecast's names once,
-  and `of_batch` hands both checkers one `declarray.Traces`, the completed traces in codes with
-  the vocabulary as their alphabet, so no checker hashes a name.
+  and `of_batch` hands the checker one `declarray.Traces`, the completed traces in codes with
+  the vocabulary as their alphabet, so the checker never hashes a name.
 - Embedding, deduplication, and gathering run over the batch's flat arrays, with no Python loop
   over events. Identical suffixes within a prefix are detected on their raw codes and minutes,
   each embedded and solved once. The vectorized embedding sums each path's times along its own
@@ -46,11 +45,8 @@ rows, the samples then the observed suffix last.
   codes every activity outside it as `UNK` on all sides, the prefix, the observed suffix, and each
   sample, so a sampled unseen name scores like an observed one. A code is a kernel axis, so the
   axes stay fixed.
-- The hard Declare model is mined at the protocol's thresholds and only decides full conformance.
-  The soft model holds every rule some train trace witnesses, hard rules included, at
-  confidence 0; the support score forecasts each rule's non-vacuous satisfaction per prefix.
-  Rules the prefix already decides are scored too: every sample agrees with the observation on
-  them, so their fair Brier score is exactly 0.
+- The Declare model is mined on train at the protocol's thresholds and only decides full
+  conformance.
 - Compute CRPS and its spread from gaps between sorted samples with nonnegative weights. Never as
   accuracy minus spread, which cancels catastrophically under extreme samples.
 - Inter-event times have no metric of their own, since aligning samples by position to the observed

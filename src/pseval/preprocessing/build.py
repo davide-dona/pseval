@@ -42,8 +42,8 @@ def build(
     )
     scorer = scorer_lib.Scorer.fit(
         train=split.train,
-        declare_hard_min_support=protocol.declare_hard_min_support,
-        declare_hard_min_confidence=protocol.declare_hard_min_confidence,
+        declare_min_support=protocol.declare_min_support,
+        declare_min_confidence=protocol.declare_min_confidence,
         declare_max_cardinality=protocol.declare_max_cardinality,
     )
     return benchmark_lib.write(

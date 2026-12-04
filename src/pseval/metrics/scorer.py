@@ -24,16 +24,13 @@ class Scorer:
     Attributes:
         vocabulary: The train activities, which name the kernel axes, and `UNK`, which every
             other activity is scored as.
-        hard: The Declare model mined on train at the protocol's thresholds, on activity names,
-            whose rules full conformance checks.
-        soft: Every Declare rule witnessed in some train trace, whose non-vacuous satisfaction the
-            support score forecasts.
+        declare: The Declare model mined on train at the protocol's thresholds, on activity
+            names, whose rules full conformance checks.
         kernel: The signature kernel calibrated on train.
     """
 
     vocabulary: vocabulary.Vocabulary
-    hard: declarray.DeclareModel
-    soft: declarray.DeclareModel
+    declare: declarray.DeclareModel
     kernel: signature.SignatureKernel
 
     @classmethod
@@ -41,18 +38,17 @@ class Scorer:
         cls,
         train: log_lib.Log,
         *,
-        declare_hard_min_support: float,
-        declare_hard_min_confidence: float,
+        declare_min_support: float,
+        declare_min_confidence: float,
         declare_max_cardinality: int,
     ) -> Self:
-        """Read the vocabulary, mine both Declare models, and calibrate the signature kernel.
+        """Read the vocabulary, mine the Declare model, and calibrate the signature kernel.
 
         Args:
             train: The train split.
-            declare_hard_min_support: Least non-vacuous support a hard constraint reaches.
-            declare_hard_min_confidence: Least confidence a hard constraint reaches.
-            declare_max_cardinality: Largest occurrence count of the cardinality templates of
-                both models.
+            declare_min_support: Least non-vacuous support a Declare constraint reaches.
+            declare_min_confidence: Least confidence a Declare constraint reaches.
+            declare_max_cardinality: Largest occurrence count of the cardinality templates.
 
         Returns:
             Scorer: The fitted scorer.
@@ -64,29 +60,25 @@ class Scorer:
         traces = [
             trace.tolist() for trace in np.split(train.activities(), train.case_offsets()[1:-1])
         ]
-        hard = declarray.mine(
-            traces,
-            min_support=declare_hard_min_support,
-            min_confidence=declare_hard_min_confidence,
-            max_cardinality=declare_max_cardinality,
-        )
         return cls(
             vocabulary=train_vocabulary,
-            hard=hard,
-            soft=_mine_soft(traces, max_cardinality=declare_max_cardinality),
+            declare=declarray.mine(
+                traces,
+                min_support=declare_min_support,
+                min_confidence=declare_min_confidence,
+                max_cardinality=declare_max_cardinality,
+            ),
             kernel=_fit_kernel(train, alphabet=len(train_vocabulary.names)),
         )
 
-    def save(self, *, path: pathlib.Path, hard: pathlib.Path, soft: pathlib.Path) -> None:
+    def save(self, *, path: pathlib.Path, declare: pathlib.Path) -> None:
         """Write the fitted scorer as a benchmark stores it.
 
         Args:
             path: Destination of the vocabulary and the kernel's time scale.
-            hard: Destination of the hard Declare model, on activity names.
-            soft: Destination of the soft Declare model, on activity names.
+            declare: Destination of the Declare model, on activity names.
         """
-        self.hard.save(hard)
-        self.soft.save(soft)
+        self.declare.save(declare)
         # The kernel's alphabet is not stored: it is the vocabulary size, one axis per entry.
         payload = {
             'vocabulary': list(self.vocabulary.names),
@@ -95,13 +87,12 @@ class Scorer:
         path.write_text(json.dumps(payload, indent=4) + '\n')
 
     @classmethod
-    def load(cls, *, path: pathlib.Path, hard: pathlib.Path, soft: pathlib.Path) -> Self:
+    def load(cls, *, path: pathlib.Path, declare: pathlib.Path) -> Self:
         """Read a fitted scorer written by `save`.
 
         Args:
             path: The vocabulary and the kernel's time scale.
-            hard: The hard Declare model.
-            soft: The soft Declare model.
+            declare: The Declare model.
 
         Returns:
             Scorer: The stored scorer.
@@ -110,22 +101,16 @@ class Scorer:
         names = tuple(payload['vocabulary'])
         return cls(
             vocabulary=vocabulary.Vocabulary(names=names),
-            hard=declarray.DeclareModel.load(hard),
-            soft=declarray.DeclareModel.load(soft),
+            declare=declarray.DeclareModel.load(declare),
             kernel=signature.SignatureKernel(
                 time_scale=float(payload['signature_kernel']['time_scale']), alphabet=len(names)
             ),
         )
 
     @functools.cached_property
-    def hard_checker(self) -> declarray.Checker:
-        """A checker of activity name traces against the hard Declare model."""
-        return declarray.Checker(self.hard)
-
-    @functools.cached_property
-    def soft_checker(self) -> declarray.Checker:
-        """A checker of activity name traces against the soft Declare model."""
-        return declarray.Checker(self.soft)
+    def declare_checker(self) -> declarray.Checker:
+        """A checker of activity name traces against the Declare model."""
+        return declarray.Checker(self.declare)
 
     def score(
         self,
@@ -153,8 +138,7 @@ class Scorer:
         pairings = [self._pairing(log=log, forecast=forecast) for forecast in forecasts]
         batch = inputs_lib.MetricInputs.of_batch(
             pairings,
-            hard_checker=self.hard_checker,
-            soft_checker=self.soft_checker,
+            declare_checker=self.declare_checker,
             kernel=self.kernel,
             alphabet=self.vocabulary.names,
             device=device,
@@ -195,20 +179,6 @@ class Scorer:
             offsets=np.append(forecast.offsets, forecast.offsets[-1] + len(observed)),
             truncated=forecast.truncated,
         )
-
-
-def _mine_soft(traces: list[list[str]], *, max_cardinality: int) -> declarray.DeclareModel:
-    """Mine every rule some train trace witnesses, at confidence 0.
-
-    A support of one trace in the split keeps exactly the witnessed rules, whose non-vacuous
-    satisfaction the support score forecasts.
-    """
-    return declarray.mine(
-        traces,
-        min_support=1.0 / len(traces),
-        min_confidence=0.0,
-        max_cardinality=max_cardinality,
-    )
 
 
 def _fit_kernel(train: log_lib.Log, *, alphabet: int) -> signature.SignatureKernel:
