@@ -5,7 +5,6 @@ import numpy as np
 import torch
 
 from pseval import log as log_lib
-from pseval import provenance as provenance_lib
 from pseval import ragged
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.benchmark import hub
@@ -58,31 +57,20 @@ def score_reference(
         )
 
 
-def published_reference(name: hub.Published | str) -> scoring_store.Scores:
+def published_reference(name: str) -> scoring_store.Scores:
     """Read the reference scores of a published benchmark, downloading them from the Hugging Face
     Hub unless they are cached.
 
     Args:
-        name: A member of `pseval.Published`, or its value such as `'sepsis'`.
+        name: The benchmark's name, such as `'sepsis'`.
 
     Returns:
-        scoring_store.Scores: The unconditional reference's scores on the benchmark, as this
-        release pins them.
+        scoring_store.Scores: The unconditional reference's scores on the benchmark.
 
     Raises:
-        ValueError: If `name` is not published, or the download is not the pinned file.
-        RuntimeError: If this pseval pins nothing for the benchmark.
+        ValueError: If the Hub holds no benchmark named `name`.
     """
-    published = hub.published(name)
-    expected = hub.pinned(published).reference
-    path = hub.download_reference(published)
-    actual = provenance_lib.digest(path)
-    if actual != expected:
-        raise ValueError(
-            f'The {str(published)!r} reference scores have digest {actual[:12]}, '
-            f'not the pinned {expected[:12]}'
-        )
-    return scoring_store.Scores.read(path)
+    return scoring_store.Scores.read(hub.download_reference(name))
 
 
 class _Unconditional(protocol.SuffixModel):

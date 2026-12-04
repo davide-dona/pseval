@@ -7,12 +7,10 @@ build your own with the same format (see [Custom benchmarks](custom-benchmarks.m
 
 ## Published benchmarks
 
-Open a published benchmark by name, one of `sepsis`, `bpic12`, `bpic17`, and `bpic19`, the
-members of `pseval.Published`:
+Open a published benchmark by name, one of `sepsis`, `bpic12`, `bpic17`, and `bpic19`:
 
 ```python
 benchmark = pseval.Benchmark.from_hub('bpic17')
-benchmark = pseval.Benchmark.from_hub(pseval.Published.BPIC17)
 ```
 
 Read a published benchmark's reference scores, which `pseval.skill` compares a model's scores
@@ -22,11 +20,10 @@ with, by the same name:
 reference = pseval.published_reference('bpic17')
 ```
 
-The benchmarks and their reference scores live in a Hugging Face dataset repository. Each pseval
-release pins one commit of it and the digests of every benchmark and reference scores file there:
-`from_hub` and `published_reference` download that commit into the Hugging Face cache and refuse
-a download whose files differ. So a pseval version always scores on the benchmarks it was
-released with. A cached download is not downloaded again.
+The benchmarks and their reference scores live in a Hugging Face dataset repository.
+`from_hub` and `published_reference` download its latest version into the Hugging Face cache, and
+read the cached copy when it is current. Every generations and scores file records the digest of
+the benchmark it was produced on, so two results are comparable only when their digests match.
 
 ## Local benchmarks
 

@@ -1,5 +1,4 @@
 from pseval.benchmark.benchmark import Benchmark
-from pseval.benchmark.hub import Published
 from pseval.benchmark.recipe import Protocol, Recipe, Source
 from pseval.generation.generate import generate
 from pseval.generation.store import GenerationsReader
@@ -21,7 +20,6 @@ __all__ = [
     'PrefixBatch',
     'PrefixRef',
     'Protocol',
-    'Published',
     'Recipe',
     'Scores',
     'Source',

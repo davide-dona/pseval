@@ -45,46 +45,35 @@ class Benchmark:
         )
 
     @classmethod
-    def from_hub(cls, name: hub.Published | str) -> Self:
-        """Open a published benchmark of this pseval release, downloading it from the Hugging
-        Face Hub unless it is cached.
+    def from_hub(cls, name: str) -> Self:
+        """Load a benchmark published on the Hugging Face Hub. If already downloaded,
+        read it from the local cache.
 
         Args:
-            name: A member of `pseval.Published`, or its value such as `'sepsis'`.
+            name: The benchmark's name, such as `'sepsis'`.
 
         Returns:
-            Benchmark: The published benchmark, as this release pins it.
+            Benchmark: The published benchmark.
 
         Raises:
-            ValueError: If `name` is not published, or the download holds another benchmark or
-                files other than a benchmark's.
-            RuntimeError: If this pseval pins nothing for the benchmark.
+            ValueError: If the Hub holds no benchmark named `name`, or the download holds
+                another benchmark or files other than a benchmark's.
         """
-        published = hub.published(name)
-        expected = hub.pinned(published).benchmark
-        directory = hub.download_benchmark(published)
+        directory = hub.download_benchmark(name)
         files = {path.name for path in directory.iterdir()}
         layout = {str(file) for file in _File}
         if files != layout:
             raise ValueError(
-                f'The {str(published)!r} download holds the files {sorted(files)}, '
-                f'not {sorted(layout)}'
+                f'The {name!r} download holds the files {sorted(files)}, not {sorted(layout)}'
             )
         benchmark = cls(directory)
-        if benchmark.recipe.name != published:
-            raise ValueError(
-                f'The {str(published)!r} download holds the {benchmark.recipe.name!r} benchmark'
-            )
-        if benchmark.digest != expected:
-            raise ValueError(
-                f'The {str(published)!r} download has digest {benchmark.digest[:12]}, '
-                f'not the pinned {expected[:12]}'
-            )
+        if benchmark.recipe.name != name:
+            raise ValueError(f'The {name!r} download holds the {benchmark.recipe.name!r} benchmark')
         return benchmark
 
     @classmethod
     def from_directory(cls, directory: str | pathlib.Path) -> Self:
-        """Open a local benchmark directory, as `pseval.preprocessing.build` writes it.
+        """Load a benchmark from a local directory.
 
         Args:
             directory: The benchmark directory.

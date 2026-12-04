@@ -37,17 +37,16 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| The split a model reads, its cases, events, and case offsets, and its scored prefixes from each case's shortest prefix length: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
-| Model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` and its forecast checks | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
-| Recipes (`Source`, `Protocol`), the benchmark directory format, its digest, the split format, Hub and local loading, and the gated test split | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
-| Reading an original log, log filtering, the split, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
-| The maintainer script `scripts/publish.py`, which builds and publishes a benchmark, the pins in `published.json`, and the `recipes/` folder | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
-| The flat arrays-with-offsets layout every vectorized forecast, pairing, and path uses | `src/pseval/ragged.py` |
-| Artifact provenance (the model and digests an artifact comes from) and file digests (`digest`, `digest_files`) | `src/pseval/provenance.py` |
-| Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
-| Test-split sampling and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
-| Metric definitions, the vocabulary and `UNK`, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
-| The scores file, summaries, skill, the unconditional reference and its published scores, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
+| A split as a model reads it: `Log`, `PrefixRef`, `PrefixBatch` | `src/pseval/log.py` |
+| The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
+| Recipes, the benchmark directory, the Hub, and `scripts/publish.py` | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
+| Reading an original log, filtering, splitting, and building | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
+| The flat arrays-with-offsets layout | `src/pseval/ragged.py` |
+| Provenance and file digests | `src/pseval/provenance.py` |
+| Atomic Parquet artifacts and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
+| Generation and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
+| Metrics, the vocabulary, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
+| The scores file, summaries, skill, the reference, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
 change to the public API, the protocol, or the benchmark format updates its page in the same
