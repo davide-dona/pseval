@@ -10,7 +10,8 @@ class ActivityKernelScore(metrics_base.Metric):
     family = metrics_base.Family.ACTIVITY
     proper = True
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         gram = inputs.activity_gram  # [K + 1, K + 1], the observed suffix last
         return scoring_rules.kernel_score(gram[:-1, :-1], gram[:-1, -1])
 
@@ -21,5 +22,6 @@ class ActivityKernelSpread(metrics_base.Metric):
     name = 'activity_kernel_spread'
     family = metrics_base.Family.ACTIVITY
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         return scoring_rules.kernel_spread(inputs.activity_gram[:-1, :-1])

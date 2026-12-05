@@ -1,5 +1,4 @@
 import dataclasses
-import math
 from collections.abc import Sequence
 
 import pandas as pd
@@ -19,8 +18,7 @@ class Summary:
 
 
 def summarize(frame: pd.DataFrame, names: Sequence[str]) -> Summary:
-    """Equal-weight means of the metric columns `names`, each sum exactly rounded, so the row
-    order does not change them.
+    """Equal-weight means of the metric columns `names`.
 
     Args:
         frame: One row per prefix, holding `names`.
@@ -31,5 +29,5 @@ def summarize(frame: pd.DataFrame, names: Sequence[str]) -> Summary:
     """
     return Summary(
         prefixes=len(frame),
-        overall=pd.Series({name: math.fsum(frame[name]) / len(frame) for name in names}),
+        overall=frame[list(names)].mean(),
     )

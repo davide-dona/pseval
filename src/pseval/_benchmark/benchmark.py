@@ -91,20 +91,9 @@ class Benchmark:
             Benchmark: The published benchmark.
 
         Raises:
-            ValueError: If the Hub holds no benchmark named `name`, or the download holds
-                another benchmark or files other than a benchmark's.
+            ValueError: If the Hub holds no benchmark named `name`.
         """
-        directory = hub.download_benchmark(name)
-        found = {path.name for path in directory.iterdir()}
-        layout = set(files())
-        if found != layout:
-            raise ValueError(
-                f'The {name!r} download holds the files {sorted(found)}, not {sorted(layout)}'
-            )
-        benchmark = cls(directory)
-        if benchmark.recipe.name != name:
-            raise ValueError(f'The {name!r} download holds the {benchmark.recipe.name!r} benchmark')
-        return benchmark
+        return cls(hub.download_benchmark(name))
 
     @classmethod
     def from_directory(cls, directory: str | pathlib.Path) -> Self:

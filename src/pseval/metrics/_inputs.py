@@ -52,11 +52,6 @@ class Pairing:
         """`[K + 1]` how many events each suffix holds, the observed suffix last."""
         return np.diff(self.offsets)
 
-    @property
-    def remaining_time_minutes(self) -> np.ndarray:
-        """`[K + 1]` each suffix's inter-event minutes summed exactly, the observed suffix last."""
-        return ragged.exact_sums(values=self.inter_event_minutes, offsets=self.offsets)
-
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class MetricInputs:
@@ -66,6 +61,8 @@ class MetricInputs:
     pairing: Pairing
     # Uniform in [0, 1) breaking PIT ties, seeded by the prefix alone.
     pit_noise: float
+    # [K + 1] Each suffix's inter-event minutes summed, the observed suffix last.
+    remaining_time_minutes: np.ndarray
     # [K + 1, K + 1] normalized signature kernel between the samples and, last, the observed suffix.
     signature_gram: np.ndarray
     # [K + 1, K + 1] normalized signature kernel between the activities of the samples and, last,
@@ -89,7 +86,7 @@ class MetricInputs:
         """Compute the inputs for a batch of prefixes.
 
         Args:
-            pairings: Prefixes, their samples, and their observed suffixes.
+            pairings: Prefixes, their samples, and their observed suffixes, at least one.
             declare_checker: Checks full conformance of each prefix completed by each suffix.
             embedding: Embeds the samples and observed suffix of each prefix as paths, jointly
                 and by their activities alone, for the signature kernel.
@@ -97,16 +94,17 @@ class MetricInputs:
             device: The device the signature kernels are solved on.
 
         Returns:
-            Metric inputs in input order. Empty input gives an empty list.
+            Metric inputs in input order.
         """
-        if not pairings:
-            return []
         # Encoded, so the checker never hashes an activity name.
         traces = _completed_traces(pairings=pairings, alphabet=alphabet)
         conformances = _per_prefix(values=declare_checker.check(traces).full, pairings=pairings)
         codes = np.concatenate([pairing.codes for pairing in pairings])
         minutes = np.concatenate([pairing.inter_event_minutes for pairing in pairings])
         offsets = ragged.offsets(np.concatenate([pairing.lengths for pairing in pairings]))
+        remaining_times = _per_prefix(
+            values=ragged.sums(values=minutes, offsets=offsets), pairings=pairings
+        )
         signature_grams, activity_grams = gram.grams(
             embeddings=[
                 embedding.embed(codes=codes, minutes=minutes, offsets=offsets),
@@ -119,13 +117,15 @@ class MetricInputs:
             cls(
                 pairing=pairing,
                 pit_noise=_pit_noise(pairing.prefix_ref),
+                remaining_time_minutes=remaining_time,
                 signature_gram=gram,
                 activity_gram=activity_gram,
                 sample_full_conformance=conformance[:-1],
                 observed_full_conformance=float(conformance[-1]),
             )
-            for pairing, conformance, gram, activity_gram in zip(
+            for pairing, remaining_time, conformance, gram, activity_gram in zip(
                 pairings,
+                remaining_times,
                 conformances,
                 signature_grams,
                 activity_grams,

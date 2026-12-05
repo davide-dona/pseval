@@ -18,7 +18,8 @@ class SuffixLengthCrps(metrics_base.Metric):
     family = metrics_base.Family.SUFFIX_LENGTH
     proper = True
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         lengths, observed_length = _lengths(inputs)
         return scoring_rules.crps(lengths, observed_length)
 
@@ -29,7 +30,8 @@ class SuffixLengthCrpsSpread(metrics_base.Metric):
     name = 'suffix_length_crps_spread'
     family = metrics_base.Family.SUFFIX_LENGTH
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         lengths, _ = _lengths(inputs)
         return scoring_rules.crps_spread(lengths)
 
@@ -40,7 +42,8 @@ class SuffixLengthTruthQuantile(metrics_base.Metric):
     name = 'suffix_length_truth_quantile'
     family = metrics_base.Family.SUFFIX_LENGTH
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         lengths, observed_length = _lengths(inputs)
         return scoring_rules.randomized_pit(lengths, observed_length, noise=inputs.pit_noise)
 
@@ -51,5 +54,6 @@ class TruncatedSampleRate(metrics_base.Metric):
     name = 'truncated_sample_rate'
     family = metrics_base.Family.SUFFIX_LENGTH
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         return float(inputs.pairing.truncated.mean())

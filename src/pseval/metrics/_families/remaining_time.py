@@ -9,7 +9,7 @@ MINUTES_PER_DAY = 1440.0
 
 def _days(inputs: inputs_lib.MetricInputs) -> tuple[np.ndarray, float]:
     """`[K]` remaining days of each sample, and the remaining days of the observed suffix."""
-    suffix_days = inputs.pairing.remaining_time_minutes / MINUTES_PER_DAY  # [K + 1], observed last
+    suffix_days = inputs.remaining_time_minutes / MINUTES_PER_DAY  # [K + 1], observed last
     return suffix_days[:-1], float(suffix_days[-1])
 
 
@@ -20,7 +20,8 @@ class RemainingTimeCrpsDays(metrics_base.Metric):
     family = metrics_base.Family.REMAINING_TIME
     proper = True
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         days, observed_days = _days(inputs)
         return scoring_rules.crps(days, observed_days)
 
@@ -31,7 +32,8 @@ class RemainingTimeCrpsSpreadDays(metrics_base.Metric):
     name = 'remaining_time_crps_spread_days'
     family = metrics_base.Family.REMAINING_TIME
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         days, _ = _days(inputs)
         return scoring_rules.crps_spread(days)
 
@@ -42,6 +44,7 @@ class RemainingTimeTruthQuantile(metrics_base.Metric):
     name = 'remaining_time_truth_quantile'
     family = metrics_base.Family.REMAINING_TIME
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         days, observed_days = _days(inputs)
         return scoring_rules.randomized_pit(days, observed_days, noise=inputs.pit_noise)

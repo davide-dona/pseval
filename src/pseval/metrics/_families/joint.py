@@ -10,6 +10,7 @@ class SignatureKernelScore(metrics_base.Metric):
     family = metrics_base.Family.JOINT
     proper = True
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         gram = inputs.signature_gram  # [K + 1, K + 1], the observed suffix last
         return scoring_rules.kernel_score(gram[:-1, :-1], gram[:-1, -1])

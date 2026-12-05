@@ -1,5 +1,7 @@
 import pathlib
 
+import huggingface_hub
+
 # The Hugging Face dataset repository holding one folder per published benchmark, the benchmark
 # directory itself.
 _REPOSITORY = '446f6e6e79/pseval'
@@ -17,8 +19,6 @@ def download_benchmark(name: str) -> pathlib.Path:
     Raises:
         ValueError: If the Hub holds no benchmark named `name`.
     """
-    import huggingface_hub
-
     snapshot = huggingface_hub.snapshot_download(
         repo_id=_REPOSITORY,
         repo_type='dataset',
@@ -39,8 +39,6 @@ def upload(name: str, directory: pathlib.Path) -> None:
         name: The benchmark whose folder is replaced.
         directory: The benchmark directory, every file it holds.
     """
-    import huggingface_hub
-
     huggingface_hub.HfApi().upload_folder(
         repo_id=_REPOSITORY,
         repo_type='dataset',

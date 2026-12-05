@@ -188,20 +188,21 @@ class Log:
         )
 
     def prefix_activities(self, prefix_ref: PrefixRef) -> np.ndarray:
-        """The activity names `[length]` of one prefix."""
+        """The activity names `[length]` of one prefix, a read-only view."""
         start, stop = self._prefix_bounds(prefix_ref)
-        return self._activities[start:stop].copy()
+        return self._activities[start:stop]
 
     def suffix_activities(self, prefix_ref: PrefixRef) -> np.ndarray:
-        """The activity names `[L]` of the observed suffix following one prefix."""
+        """The activity names `[L]` of the observed suffix following one prefix, a read-only
+        view."""
         start, stop = self._suffix_bounds(prefix_ref)
-        return self._activities[start:stop].copy()
+        return self._activities[start:stop]
 
     def suffix_inter_event_minutes(self, prefix_ref: PrefixRef) -> np.ndarray:
         """The float64 minutes `[L]` before each event of the observed suffix following one
-        prefix, the first from the prefix's last event."""
+        prefix, the first from the prefix's last event, a read-only view."""
         start, stop = self._suffix_bounds(prefix_ref)
-        return self._minutes[start:stop].copy()
+        return self._minutes[start:stop]
 
     def _prefix_positions(self) -> tuple[np.ndarray, np.ndarray]:
         """Every scored prefix as arrays, in the order of `prefix_refs`.
@@ -234,8 +235,15 @@ class Log:
 
     @functools.cached_property
     def _activities(self) -> np.ndarray:
-        return self._events['activity'].astype(str).to_numpy(dtype=object)
+        return _read_only(self._events['activity'].astype(str).to_numpy(dtype=object))
 
     @functools.cached_property
     def _minutes(self) -> np.ndarray:
-        return self._events['inter_event_minutes'].to_numpy(np.float64)
+        # Copied, since `to_numpy` may return a view of the events frame.
+        return _read_only(self._events['inter_event_minutes'].to_numpy(np.float64, copy=True))
+
+
+def _read_only(array: np.ndarray) -> np.ndarray:
+    """Lock an array against writes, so slices of it can be handed out without a copy."""
+    array.flags.writeable = False
+    return array

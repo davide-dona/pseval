@@ -1,6 +1,3 @@
-import itertools
-import math
-
 import numpy as np
 
 
@@ -57,8 +54,8 @@ def gather(starts: np.ndarray, stops: np.ndarray) -> tuple[np.ndarray, np.ndarra
     return np.repeat(starts, lengths) + positions(gathered), gathered
 
 
-def exact_sums(values: np.ndarray, offsets: np.ndarray) -> np.ndarray:
-    """The sum of each run, exactly rounded, so its rows' order never changes it.
+def sums(values: np.ndarray, offsets: np.ndarray) -> np.ndarray:
+    """The sum of each run.
 
     Args:
         values: `[E]` the values of every run.
@@ -67,7 +64,4 @@ def exact_sums(values: np.ndarray, offsets: np.ndarray) -> np.ndarray:
     Returns:
         np.ndarray: `[N]` float64 sum of each run, zero for an empty one.
     """
-    rows = values.tolist()
-    bounds = itertools.pairwise(offsets.tolist())
-    sums = (math.fsum(rows[start:stop]) for start, stop in bounds)
-    return np.fromiter(sums, np.float64, len(offsets) - 1)
+    return np.bincount(ids(offsets), weights=values, minlength=len(offsets) - 1)

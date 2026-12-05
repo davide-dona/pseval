@@ -6,10 +6,7 @@ from pseval.metrics import _inputs as inputs_lib
 
 
 class Family(enum.StrEnum):
-    """A group of related metrics, such as those scoring one quantity.
-
-    The declaration order is the scores file column order of the families.
-    """
+    """A group of related metrics, such as those scoring one quantity."""
 
     JOINT = 'joint'
     ACTIVITY = 'activity'
@@ -49,7 +46,8 @@ class Metric:
             raise ValueError(f'Two metrics are named {cls.name}')
         REGISTRY[cls.name] = cls
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         """Compute the metric for one prefix.
 
         Args:
@@ -75,18 +73,16 @@ def select(
         proper: Keep only proper metrics if true, only diagnostics if false. `None` keeps both.
 
     Returns:
-        list[type[Metric]]: The selected metrics in scores file column order: by `Family`
-        declaration order, then by definition order within a family.
+        list[type[Metric]]: The selected metrics in scores file column order, the order they are
+        registered in.
     """
-    family_order = list(Family)
-    selected = [
+    return [
         metric
         for metric in REGISTRY.values()
         if (families is None or metric.family in families)
         and (names is None or metric.name in names)
         and (proper is None or metric.proper == proper)
     ]
-    return sorted(selected, key=lambda metric: family_order.index(metric.family))
 
 
 def metric_names(
@@ -121,6 +117,6 @@ def compute(
         dict[str, float]: The value of each selected metric by name, in scores file column order.
     """
     return {
-        metric.name: float(metric().compute(inputs))
+        metric.name: float(metric.compute(inputs))
         for metric in select(families=families, names=names)
     }

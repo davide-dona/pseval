@@ -41,7 +41,8 @@ def grams(
     layouts: list[tuple[np.ndarray, int]] = []
     for embedding, base in zip(embeddings, path_bases, strict=True):
         for start, stop in itertools.pairwise(groups.tolist()):
-            distinct, member_index = _first_occurrences(embedding.index[start:stop])
+            # The group's distinct paths, and the position of each member's path among them.
+            distinct, member_index = np.unique(embedding.index[start:stop], return_inverse=True)
             rows, columns = np.triu_indices(len(distinct))
             left.append(base + distinct[rows])
             right.append(base + distinct[columns])
@@ -71,20 +72,3 @@ def grams(
         normalized_grams.append(normalized[np.ix_(index, index)])
     num_groups = len(groups) - 1
     return [normalized_grams[i * num_groups : (i + 1) * num_groups] for i in range(len(embeddings))]
-
-
-def _first_occurrences(members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Number the distinct values of a group in order of first occurrence.
-
-    Args:
-        members: `[P]` the path of each member of the group.
-
-    Returns:
-        tuple[np.ndarray, np.ndarray]: `[D]` the group's distinct paths, in order of first
-        occurrence, and `[P]` the position of each member's path among them.
-    """
-    paths, first, inverse = np.unique(members, return_index=True, return_inverse=True)
-    order = np.argsort(first)
-    position = np.empty(len(order), np.int64)
-    position[order] = np.arange(len(order))
-    return paths[order], position[inverse]
