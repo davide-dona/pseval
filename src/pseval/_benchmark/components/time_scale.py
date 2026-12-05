@@ -1,15 +1,15 @@
 import dataclasses
 from typing import ClassVar, Self
 
+import numpy as np
+
 from pseval._benchmark import recipe as recipe_lib
-from pseval._benchmark import splits as splits_lib
 from pseval._benchmark.components import base
 from pseval._log import log as log_lib
-from pseval.metrics._signature import embedding as embedding_lib
 
 
 @dataclasses.dataclass(frozen=True)
-class TimeScale(base.Component):
+class TimeScale(base.TrainComponent):
     """The time scale of the signature kernel's path embedding, fitted on train.
 
     Attributes:
@@ -21,24 +21,20 @@ class TimeScale(base.Component):
     value: float
 
     @classmethod
-    def fit(cls, splits: splits_lib.Splits, protocol: recipe_lib.Protocol) -> Self:
-        """Fit the time scale on the longest suffix of every train case.
+    def fit(cls, train: log_lib.Log, protocol: recipe_lib.Protocol) -> Self:
+        """Fit the time scale as the inverse mean `log1p` of the train inter-event minutes.
 
-        A case's longest suffix follows its first event, since every prefix holds at least one
-        event, so its inter-event times are all measured from a real preceding event.
+        The mean time step then has the length of an activity step. Each case's first event is
+        left out: every prefix holds at least one event, so a suffix never starts there, and its
+        minutes are not measured from a preceding event of the case.
 
         Args:
-            splits: The three splits, of which only train is read.
+            train: The train split.
             protocol: The protocol, which the time scale does not depend on.
 
         Returns:
             TimeScale: The fitted time scale.
         """
-        train = splits.train
-        minutes = [
-            train.suffix_inter_event_minutes(
-                log_lib.PrefixRef(case_id=log_lib.CaseId(case_id), length=1)
-            )
-            for case_id in train.case_ids()
-        ]
-        return cls(value=embedding_lib.fit_time_scale(minutes))
+        # `case_offsets()[:-1]` is the row of each case's first event.
+        minutes = np.delete(train.inter_event_minutes(), train.case_offsets()[:-1])
+        return cls(value=1.0 / float(np.log1p(minutes).mean()))

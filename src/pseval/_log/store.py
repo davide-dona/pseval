@@ -37,12 +37,8 @@ def write(log: log_lib.Log, path: pathlib.Path) -> None:
     Args:
         log: The log.
         path: Destination file.
-
-    Raises:
-        ValueError: If a case column takes the name of a column the format adds.
     """
     cases = log.cases()
-    check_case_columns(cases.columns)
     events = pa.Table.from_pandas(log.events(), preserve_index=False).to_struct_array()
     nested = pa.LargeListArray.from_arrays(
         pa.array(log.case_offsets(), pa.int64()), events.combine_chunks()

@@ -8,15 +8,15 @@ import pandas as pd
 
 from pseval import _artifact as artifact
 from pseval._benchmark import recipe as recipe_lib
-from pseval._benchmark import splits as splits_lib
 from pseval._benchmark.components import base
+from pseval._log import log as log_lib
 
 # The vocabulary entry an activity unseen in the train split is scored as.
 UNK = 'UNK'
 
 
 @dataclasses.dataclass(frozen=True)
-class Vocabulary(base.Component):
+class Vocabulary(base.TrainComponent):
     """The activity names scoring tells apart, read off the train split.
 
     Attributes:
@@ -29,11 +29,11 @@ class Vocabulary(base.Component):
     names: tuple[str, ...]
 
     @classmethod
-    def fit(cls, splits: splits_lib.Splits, protocol: recipe_lib.Protocol) -> Self:
+    def fit(cls, train: log_lib.Log, protocol: recipe_lib.Protocol) -> Self:
         """Read the vocabulary off the train split.
 
         Args:
-            splits: The three splits, of which only train is read.
+            train: The train split.
             protocol: The protocol, which the vocabulary does not depend on.
 
         Returns:
@@ -42,7 +42,7 @@ class Vocabulary(base.Component):
         Raises:
             ValueError: If the train split holds an activity named `UNK`.
         """
-        activities = set(splits.train.activities().tolist())
+        activities = set(train.activities().tolist())
         if UNK in activities:
             raise ValueError(f'The train split holds an activity named {UNK}')
         return cls(names=(*sorted(activities), UNK))

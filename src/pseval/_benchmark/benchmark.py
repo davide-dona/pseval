@@ -7,16 +7,30 @@ from pseval._benchmark import hub
 from pseval._benchmark import recipe as recipe_lib
 from pseval._benchmark import splits as splits_lib
 from pseval._benchmark.components import base as components_base
+from pseval._benchmark.components import declare as declare_lib
 from pseval._benchmark.components import generation_limits as generation_limits_lib
+from pseval._benchmark.components import time_scale as time_scale_lib
 from pseval._benchmark.components import vocabulary as vocabulary_lib
 from pseval._log import log as log_lib
 from pseval._preprocessing import pipeline
+
+# Every component of a benchmark, each stored in its own file.
+_COMPONENTS: tuple[type[components_base.Component], ...] = (
+    vocabulary_lib.Vocabulary,
+    declare_lib.DeclareModel,
+    time_scale_lib.TimeScale,
+    generation_limits_lib.GenerationLimits,
+)
 
 
 def files() -> tuple[str, ...]:
     """The files of a benchmark directory, each named by the type that stores it. The benchmark
     digest covers exactly these."""
-    return (*splits_lib.Split, recipe_lib.Recipe.FILE, *components_base.REGISTRY)
+    return (
+        *splits_lib.Split,
+        recipe_lib.Recipe.FILE,
+        *(component.FILE for component in _COMPONENTS),
+    )
 
 
 class Benchmark:
@@ -29,9 +43,16 @@ class Benchmark:
         """
         self._directory = directory
         self._recipe = recipe_lib.Recipe.load(directory / recipe_lib.Recipe.FILE)
-        self._components = {
-            kind: kind.load(directory / kind.FILE) for kind in components_base.REGISTRY.values()
-        }
+        self._vocabulary = vocabulary_lib.Vocabulary.load(
+            directory / vocabulary_lib.Vocabulary.FILE
+        )
+        self._declare_model = declare_lib.DeclareModel.load(
+            directory / declare_lib.DeclareModel.FILE
+        )
+        self._time_scale = time_scale_lib.TimeScale.load(directory / time_scale_lib.TimeScale.FILE)
+        self._generation_limits = generation_limits_lib.GenerationLimits.load(
+            directory / generation_limits_lib.GenerationLimits.FILE
+        )
         self._digest = provenance_lib.digest_files(directory / file for file in files())
 
     @classmethod
@@ -68,10 +89,12 @@ class Benchmark:
             max_length=pipeline.length_cutoff(protocol=recipe.protocol, log=log),
             case_columns=recipe.source.case_columns,
         )
-        fitted = [
-            kind.fit(splits=splits, protocol=recipe.protocol)
-            for kind in components_base.REGISTRY.values()
-        ]
+        fitted = (
+            vocabulary_lib.Vocabulary.fit(train=splits.train, protocol=recipe.protocol),
+            declare_lib.DeclareModel.fit(train=splits.train, protocol=recipe.protocol),
+            time_scale_lib.TimeScale.fit(train=splits.train, protocol=recipe.protocol),
+            generation_limits_lib.GenerationLimits.from_splits(splits),
+        )
         directory.mkdir(parents=True)
         splits.save(directory)
         recipe.save(directory / recipe_lib.Recipe.FILE)
@@ -91,20 +114,9 @@ class Benchmark:
             Benchmark: The published benchmark.
 
         Raises:
-            ValueError: If the Hub holds no benchmark named `name`, or the download holds
-                another benchmark or files other than a benchmark's.
+            ValueError: If the Hub holds no benchmark named `name`.
         """
-        directory = hub.download_benchmark(name)
-        found = {path.name for path in directory.iterdir()}
-        layout = set(files())
-        if found != layout:
-            raise ValueError(
-                f'The {name!r} download holds the files {sorted(found)}, not {sorted(layout)}'
-            )
-        benchmark = cls(directory)
-        if benchmark.recipe.name != name:
-            raise ValueError(f'The {name!r} download holds the {benchmark.recipe.name!r} benchmark')
-        return benchmark
+        return cls(hub.download_benchmark(name))
 
     @classmethod
     def from_directory(cls, directory: str | pathlib.Path) -> Self:
@@ -131,12 +143,12 @@ class Benchmark:
     @property
     def vocabulary(self) -> vocabulary_lib.Vocabulary:
         """The train activities and `UNK`, which every other activity is scored as."""
-        return component(benchmark=self, kind=vocabulary_lib.Vocabulary)
+        return self._vocabulary
 
     @property
     def generation_limits(self) -> generation_limits_lib.GenerationLimits:
         """What a sampled suffix may hold, such as `max_suffix_length`."""
-        return component(benchmark=self, kind=generation_limits_lib.GenerationLimits)
+        return self._generation_limits
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
@@ -151,19 +163,28 @@ class Benchmark:
 # components only scoring reads, and the test split.
 
 
-def component[C: components_base.Component](benchmark: Benchmark, kind: type[C]) -> C:
-    """The loaded component of type `kind` of a benchmark.
+def declare_model(benchmark: Benchmark) -> declare_lib.DeclareModel:
+    """The Declare model of a benchmark, which full conformance checks.
 
     Args:
         benchmark: The benchmark.
-        kind: The component's type, such as `DeclareModel`.
 
     Returns:
-        C: The component, as stored in the benchmark directory.
+        declare_lib.DeclareModel: The model mined on the train split.
     """
-    stored = benchmark._components[kind]
-    assert isinstance(stored, kind)
-    return stored
+    return benchmark._declare_model
+
+
+def time_scale(benchmark: Benchmark) -> time_scale_lib.TimeScale:
+    """The time scale of a benchmark's signature kernel path embedding.
+
+    Args:
+        benchmark: The benchmark.
+
+    Returns:
+        time_scale_lib.TimeScale: The time scale fitted on the train split.
+    """
+    return benchmark._time_scale
 
 
 def read_test_split(benchmark: Benchmark) -> log_lib.Log:

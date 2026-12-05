@@ -32,7 +32,7 @@ def add_inter_event_minutes(log: pd.DataFrame) -> pd.DataFrame:
     """
     delta = log.groupby('case_id', sort=False)['timestamp'].diff()
     minutes = (delta.dt.total_seconds() / 60.0).fillna(0.0).astype(np.float64)
-    return log.assign(**{'inter_event_minutes': minutes})
+    return log.assign(inter_event_minutes=minutes)
 
 
 def out_of_time_split(

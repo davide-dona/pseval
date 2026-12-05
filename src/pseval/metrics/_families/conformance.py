@@ -8,7 +8,8 @@ class FullConformanceSampleRate(metrics_base.Metric):
     name = 'full_conformance_sample_rate'
     family = metrics_base.Family.CONFORMANCE
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         return float(inputs.sample_full_conformance.mean())
 
 
@@ -18,5 +19,6 @@ class FullConformanceObserved(metrics_base.Metric):
     name = 'full_conformance_observed'
     family = metrics_base.Family.CONFORMANCE
 
-    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+    @staticmethod
+    def compute(inputs: inputs_lib.MetricInputs) -> float:
         return inputs.observed_full_conformance

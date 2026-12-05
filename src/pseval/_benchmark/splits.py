@@ -29,14 +29,6 @@ class Splits:
     validation: log_lib.Log
     test: log_lib.Log
 
-    def __post_init__(self) -> None:
-        """
-        Raises:
-            ValueError: If a case column takes the name of a column the split format adds.
-        """
-        for log in (self.train, self.validation, self.test):
-            log_store.check_case_columns(log.cases().columns)
-
     def save(self, directory: pathlib.Path) -> None:
         """Write each split into a benchmark directory, under its `Split` file name.
 

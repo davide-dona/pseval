@@ -5,6 +5,7 @@ import pandas as pd
 
 from pseval._benchmark import recipe as recipe_lib
 from pseval._benchmark import splits as splits_lib
+from pseval._log import store as log_store
 from pseval._preprocessing import filters
 from pseval._preprocessing import split as split_lib
 
@@ -24,7 +25,7 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame
     Raises:
         ValueError: If a column other than the source's structural ones already holds a canonical
             name, which the renaming would duplicate, or a case column is not one of the other
-            columns or varies within a case.
+            columns, takes the name of a column the log format adds, or varies within a case.
     """
     log = pd.read_csv(
         path,
@@ -46,6 +47,7 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame
     invalid = sorted(set(source.case_columns).difference(attributes))
     if invalid:
         raise ValueError(f'The case columns {invalid} are not attribute columns of the log')
+    log_store.check_case_columns(source.case_columns)
     log = log.rename(columns=renaming)
     if source.case_columns:
         counts = log.groupby('case_id')[list(source.case_columns)].nunique(dropna=False)
