@@ -4,8 +4,8 @@ pseval is the evaluation protocol for probabilistic suffix prediction: a model s
 observed process prefixes, and pseval scores them, owning everything that decides what a reported
 number means, from splits to metrics. Training and selection belong to the model author.
 
-The repository is still under development, so any signature or public API may change: do not keep
-backward compatibility shims, aliases, or deprecated paths for the sake of existing callers.
+The repository is still under development, so any signature or public API can freely change.
+No need to add retrocompatibility, benchmarks will be regenerated from scratch once the protocol is stable.
 
 ## Safety and Correctness
 
@@ -16,19 +16,57 @@ backward compatibility shims, aliases, or deprecated paths for the sake of exist
 - Use Python 3.13 typing, four-space indentation, single quotes, 100-character lines, and no
   comment on the first line of a file. Run `uv run ruff check .` and `uv run ruff format --check .`.
 
+## Public and Internal Code
+
+- Two levels only. A name is public when an entry point lists it in `__all__` and `docs/`
+  documents it. The entry points are `pseval`, `pseval.baselines` and `pseval.metrics`; users
+  import from nothing deeper. Add a name or an entry point only for something a user does that
+  the existing ones cannot.
+- A leading underscore on a name, module or package marks it internal, and so is everything
+  inside an internal namespace: `pseval._log.log.Log` is internal, `pseval.Log` is public.
+- Implementation lives in `_` modules and packages. An entry point's `__init__.py` only re-exports
+  public names, the one exception to importing modules rather than names, and lists them in
+  `__all__`, which appears nowhere else.
+- Library code imports `_` modules from anywhere in the library, never a name from an entry
+  point. Scripts in `scripts/` may import internals.
+- Inside a module, `_name` marks a helper or constant only that file uses.
+- Export every class a public function, method or attribute hands to users; not `NewType` aliases.
+- Review: a name in `__all__` is public, so ask whether the change breaks users and update
+  `docs/`. A plain name in a `_` module is internal, so ask whether the library's callers still
+  agree. A `_name` affects only its own file.
+
+## Paths
+
+- pseval names the files inside a benchmark directory and the layout of its Hub repository, and
+  nothing else: the caller chooses every location. Never hardcode a root, a default output folder, or an environment variable.
+- Every destination path is a required argument with no default. The only location pseval does
+  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)`;
+  every local benchmark is opened or built through a required `directory`.
+- A public function or method (see Public and Internal Code) takes `str | pathlib.Path` and
+  converts it once at its top with `pathlib.Path(...)`. Internal functions take `pathlib.Path`
+  only.
+- Name a path argument after what it points at: `path` for the one file a function reads or
+  writes, `directory` for one benchmark directory, and a specific noun such as `generations` or
+  `log_path` when a function takes several.
+
 ## Task Routing
 
 Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| Model boundary: `Prefix`, `Log`, `PrefixBatch`, `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | `src/pseval/data.py`, `src/pseval/model.py` |
-| The model contract: `Contract`, its vocabulary, `UNK`, the length cap, and the forecast checks | `src/pseval/contract.py` |
-| Dataset specs, log filtering, the split, the benchmark directory, its digest, and builds | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
-| Artifact records, input roles, and digests | `src/pseval/record.py` |
-| Atomic Parquet artifact writing and reading and the prefix key columns, the base of every store; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
-| Test-split sampling and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
-| Metric definitions, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
-| The scores file, summaries, skill, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
+| A log and its Parquet format: `Log`, `PrefixRef`, `PrefixBatch` | [`src/pseval/_log/AGENTS.md`](src/pseval/_log/AGENTS.md) |
+| The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/_model/AGENTS.md`](src/pseval/_model/AGENTS.md) |
+| Recipes, the benchmark directory and its components, building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_benchmark/AGENTS.md`](src/pseval/_benchmark/AGENTS.md) |
+| Reading an original log, filtering, and splitting | [`src/pseval/_preprocessing/AGENTS.md`](src/pseval/_preprocessing/AGENTS.md) |
+| The flat arrays-with-offsets layout | `src/pseval/_ragged.py` |
+| Provenance and file digests | `src/pseval/_provenance.py` |
+| Atomic Parquet artifacts, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/_artifact.py` |
+| Generation and the generations file | [`src/pseval/_generation/AGENTS.md`](src/pseval/_generation/AGENTS.md) |
+| Metrics, the public `Family` and `metric_names`, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
+| Baseline models a model author compares with, `Unconditional` and `BackoffMatching`, and the train suffixes they copy | `src/pseval/baselines/` (`_suffix_pool.py`, `_unconditional.py`, `_backoff_matching.py`) |
+| Scoring a batch of forecasts, the scores file, summaries, and validation | [`src/pseval/_scoring/AGENTS.md`](src/pseval/_scoring/AGENTS.md) |
 
-See [`README.md`](README.md) for the user-facing workflow.
+User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
+change to the public API, the protocol, or the benchmark format updates its page in the same
+change; the docs explain usage and never restate the contracts of these guides.

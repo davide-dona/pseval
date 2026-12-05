@@ -6,11 +6,9 @@ __pycache__/
 # Virtual environments
 .venv
 
-# Benchmark bundles built or downloaded locally
-bundles/
-
-# Original event logs, read by the bundle build
-logs/
-
 # Temporary scripts
 tmp/
+
+# Working recipes: the published ones live on the Hub, so only the example is tracked
+recipes/*
+!recipes/example.json

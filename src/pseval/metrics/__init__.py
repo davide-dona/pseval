@@ -1,5 +1,12 @@
-from pseval.metrics.catalog import FAMILIES, METRIC_NAMES, PROPER_METRIC_NAMES
-from pseval.metrics.metric import Metric, MetricFamily
-from pseval.metrics.scorer import Scorer
+# The `_families` modules are imported for their side effect: defining each family's metrics
+# registers them, so importing anything from `pseval.metrics` sees every metric.
+from pseval.metrics._base import Family, metric_names
+from pseval.metrics._families import (  # noqa: F401
+    activity,
+    conformance,
+    joint,
+    remaining_time,
+    suffix_length,
+)
 
-__all__ = ['FAMILIES', 'METRIC_NAMES', 'PROPER_METRIC_NAMES', 'Metric', 'MetricFamily', 'Scorer']
+__all__ = ['Family', 'metric_names']

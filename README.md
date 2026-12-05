@@ -6,24 +6,10 @@ Evaluation protocol for probabilistic suffix prediction in predictive process mo
 uv add git+https://github.com/davide-dona/pseval@v1.0.0
 ```
 
-Train your model on `benchmark.train` and `benchmark.validation` however you like, comparing
-candidates with `pseval.validate`. pseval only calls its `sample`, which must return one
-`pseval.Forecast` per prefix within `benchmark.contract`, then scores the test samples.
+## Documentation
 
-```python
-import pseval
-
-benchmark = pseval.load_benchmark('sepsis')
-model = train(benchmark.train, benchmark.validation)  # yours
-print(pseval.validate(model, benchmark).overall['signature_kernel_score'])
-
-generations = pseval.generate(
-    model=model,
-    benchmark=benchmark,
-    path=directory / 'generations.parquet',
-    model_name='mine',
-)
-scores = pseval.Scores.read(pseval.score(generations=generations, benchmark=benchmark))
-print(scores.summary().overall)
-print(pseval.skill(scores, benchmark).overall)
-```
+- [Quickstart](docs/quickstart.md): evaluate a model end to end.
+- [Models](docs/models.md): what a model receives and must return.
+- [Benchmarks](docs/benchmarks.md): the published benchmarks and what a benchmark holds.
+- [Custom benchmarks](docs/custom-benchmarks.md): build a benchmark from your own log.
+- [Protocol](docs/protocol.md): how a log becomes train, validation, and test.

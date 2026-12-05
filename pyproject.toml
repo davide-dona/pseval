@@ -5,7 +5,7 @@ description = "Evaluation protocol for probabilistic suffix prediction in predic
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "declarray @ git+https://github.com/davide-dona/declarray@b4d88d7601827835993042a210bc41e9d0f105ac",
+    "declarray",
     "huggingface-hub>=1.27.0",
     "numpy>=2.5.1",
     "pandas>=3.0.5",
@@ -15,6 +15,10 @@ dependencies = [
     "torch>=2.13.0",
     "tqdm>=4.69.1",
 ]
+
+# Temporary: the local declarray, until its encoded-traces change is committed and pinned.
+[tool.uv.sources]
+declarray = { path = "../declarray", editable = true }
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
