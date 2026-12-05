@@ -45,7 +45,7 @@ Read the most specific guide before changing files in its scope.
 | Atomic Parquet artifacts, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
 | Generation and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metrics, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
-| Baseline models a model author compares with, such as `Unconditional` | `src/pseval/baselines/unconditional.py` |
+| Baseline models a model author compares with, `Unconditional` and `BackoffMatching`, and the train suffixes they copy | `src/pseval/baselines/` (`suffix_pool.py`, `unconditional.py`, `backoff_matching.py`) |
 | Scoring a batch of forecasts, the scores file, summaries, and validation | [`src/pseval/scoring/AGENTS.md`](src/pseval/scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A

@@ -71,10 +71,18 @@ and score them exactly like yours.
 uniformly from all of them, so its forecast is the marginal suffix distribution over train. A
 model that does not beat it has learned nothing from the prefix.
 
+`BackoffMatching` conditions on the prefix's most recent activities: each sample is the observed
+suffix of a train prefix whose last `k` activities equal the prefix's last `k`, drawn uniformly
+from all of them. It takes `k` as large as it can, starting from the whole prefix and dropping
+the oldest activity until at least `min_matches` train prefixes match. When not even the last
+activity matches that many, it samples like `Unconditional`. A model that does not beat it
+learns little beyond the recent order of activities.
+
 ```python
 from pseval import baselines
 
 baseline = baselines.Unconditional(benchmark.train, seed=0)
+# or: baselines.BackoffMatching(benchmark.train, min_matches=10, seed=0)
 generations = pseval.generate(
     model=baseline,
     benchmark=benchmark,
