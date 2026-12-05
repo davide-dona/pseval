@@ -26,8 +26,8 @@ def validate(
         device: The device the signature kernels are solved on.
 
     Returns:
-        summary_lib.Summary: Every metric's equal-weight mean over the validation prefixes, overall
-        and by length. Which one selects the model is its author's choice.
+        summary_lib.Summary: Every metric's equal-weight mean over the validation prefixes.
+        Which one selects the model is its author's choice.
 
     Raises:
         ValueError: If `num_samples` is below two, or if a forecast fails the

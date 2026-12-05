@@ -9,7 +9,7 @@ Scoring turns a generations file into a scores file and reduces the scores to th
 | `batch.py` | `score_batch`: scores rows for a batch of forecasts in memory, from a benchmark's `Calibration`. |
 | `score.py` | `score`: the worker pool that scores a generations file block by block. |
 | `store.py` | The scores Parquet schema, `ScoresWriter` and `Scores`. |
-| `summary.py` | `Summary`: equal-weight means, overall and by prefix and suffix length. |
+| `summary.py` | `Summary`: the equal-weight mean of every metric. |
 | `validation.py` | `validate`: in-memory means over the validation prefixes, for model selection. |
 
 ## Contracts

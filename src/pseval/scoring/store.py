@@ -93,5 +93,5 @@ class Scores:
             return cls(frame=reader.read_table().to_pandas(), provenance=reader.provenance)
 
     def summary(self) -> summary_lib.Summary:
-        """Equal-weight means overall, by prefix length, and by true suffix length."""
+        """Equal-weight means of every metric."""
         return summary_lib.summarize(frame=self.frame, names=metrics_base.metric_names())

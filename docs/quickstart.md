@@ -45,8 +45,8 @@ Each step does one thing:
    generations file.
 3. `pseval.score` scores the generations file against the observed test suffixes and writes a
    scores file.
-4. `scores.summary()` averages every metric over the scored prefixes, overall and by prefix and
-   suffix length. Lower is better on every proper score. To report a baseline beside your
+4. `scores.summary()` averages every metric over the scored prefixes, and `scores.frame` holds
+   one row per prefix, with its prefix and suffix lengths, for any other breakdown. Lower is better on every proper score. To report a baseline beside your
    model, run the same steps with one of `pseval.baselines` (see
    [Models](models.md#baselines)).
 
