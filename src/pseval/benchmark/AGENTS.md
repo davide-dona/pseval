@@ -1,6 +1,6 @@
 # Benchmark Guide
 
-A benchmark is one directory: the three splits, the scorer fitted on train, the recipe it was built from, and its sample length cap. This package owns that format, the recipe, and the published benchmarks on the Hub. Its user-facing pages are [`docs/benchmarks.md`](../../../docs/benchmarks.md) and [`docs/custom-benchmarks.md`](../../../docs/custom-benchmarks.md).
+A benchmark is one directory: the three splits, the calibration fitted on train, the recipe it was built from, and its sample length cap. This package owns that format, the recipe, and the published benchmarks on the Hub. Its user-facing pages are [`docs/benchmarks.md`](../../../docs/benchmarks.md) and [`docs/custom-benchmarks.md`](../../../docs/custom-benchmarks.md).
 
 ## Layout
 
@@ -8,11 +8,14 @@ A benchmark is one directory: the three splits, the scorer fitted on train, the 
 | --- | --- |
 | `recipe.py` | `Recipe`, `Source`, `Protocol`, `BenchmarkName`, and the recipe's JSON form. |
 | `benchmark.py` | The directory format: `write`, `Benchmark`, and the gated `read_test_split`. |
+| `calibration.py` | `Calibration`: the vocabulary, Declare model, and path embedding fitted on train, and their stored form. |
+| `vocabulary.py` | `Vocabulary` and `UNK`. |
 | `hub.py` | The Hugging Face Hub: its layout, downloads, and the maintainer's `upload`. Nothing else touches the network. |
 
 ## Contracts
 
-- A benchmark directory holds exactly the `_File` members: three Parquet splits, `scorer.json`, `declare.json`, `recipe.json`, and `benchmark.json`. Only `benchmark.py` names them, and nothing scored on a benchmark is stored in it.
+- A benchmark directory holds exactly the `_File` members: three Parquet splits, `calibration.json`, `declare.json`, `recipe.json`, and `benchmark.json`. Only `benchmark.py` names them, and nothing scored on a benchmark is stored in it.
+- Everything `Calibration` holds is fitted on train alone. The vocabulary is never seen by a model: any other activity is `UNK`, in the prefix, the observed suffix, and the samples alike. The Declare model only decides full conformance, and of the path embedding only the time scale is fitted.
 - `Benchmark.from_directory` opens any directory. `Benchmark.from_hub` downloads one, requires it to hold exactly the `_File` members, and requires its recipe's name to match.
 - The digest is `provenance.digest_files` over the `_File` members, and every generations and scores provenance names it.
 - A benchmark is never patched: any change to its recipe, metrics, filters, or files means rebuilding every benchmark, which invalidates every scores file.

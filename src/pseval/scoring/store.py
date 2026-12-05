@@ -45,7 +45,7 @@ class ScoresWriter(artifact.ArtifactWriter):
         A block is written once at least `_BLOCK_ROWS` rows are buffered.
 
         Args:
-            rows: One row per prefix, holding every `SCHEMA` column, as `Scorer.score` returns.
+            rows: One row per prefix, holding every `SCHEMA` column, as `batch.score_batch` returns.
         """
         self._buffered.append(rows)
         if sum(map(len, self._buffered)) >= self._BLOCK_ROWS:

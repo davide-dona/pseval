@@ -12,7 +12,7 @@ Generation samples a model's suffixes for every test prefix and writes them to a
 ## Contracts
 
 - The model owns its randomness: pseval passes no seed. 
-- Generation never reads an observed suffix: only `Scorer.score` reads them from the benchmark.
+- Generation never reads an observed suffix: only `scoring.batch.score_batch` reads them from the benchmark.
 - Forecasts are checked once, inside `forecast_batches`, right after sampling and before they are written. Nothing downstream checks them again, scoring trusts them.
 - The file holds one row per test prefix: 
     1. the `artifact.PREFIX_FIELDS` columns, (`case_id`, `prefix_length`);

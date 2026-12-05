@@ -4,6 +4,7 @@ import torch
 from pseval.benchmark import benchmark as benchmark_lib
 from pseval.metrics import base as metrics_base
 from pseval.model import protocol, sampling
+from pseval.scoring import batch as batch_lib
 from pseval.scoring import summary as summary_lib
 
 
@@ -36,7 +37,9 @@ def validate(
     log = benchmark.validation
     # Score batch by batch, so only one batch of samples is held in memory
     scored_batches = [
-        benchmark.scorer.score(log=log, forecasts=batch, device=device)
+        batch_lib.score_batch(
+            calibration=benchmark.calibration, log=log, forecasts=batch, device=device
+        )
         for batch in sampling.forecast_batches(
             model=model,
             log=log,

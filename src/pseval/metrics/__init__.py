@@ -7,6 +7,5 @@ from pseval.metrics.families import (  # noqa: F401
     remaining_time,
     suffix_length,
 )
-from pseval.metrics.scorer import Scorer
 
-__all__ = ['REGISTRY', 'Family', 'Metric', 'Scorer', 'compute', 'metric_names', 'select']
+__all__ = ['REGISTRY', 'Family', 'Metric', 'compute', 'metric_names', 'select']

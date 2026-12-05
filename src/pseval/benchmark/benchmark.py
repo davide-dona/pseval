@@ -7,11 +7,11 @@ from typing import Self
 import numpy as np
 
 from pseval import provenance as provenance_lib
+from pseval.benchmark import calibration as calibration_lib
 from pseval.benchmark import hub
 from pseval.benchmark import recipe as recipe_lib
 from pseval.log import log as log_lib
 from pseval.log import store as log_store
-from pseval.metrics import scorer as scorer_lib
 
 
 class _File(enum.StrEnum):
@@ -21,14 +21,14 @@ class _File(enum.StrEnum):
     TRAIN = 'train.parquet'
     VALIDATION = 'validation.parquet'
     TEST = 'test.parquet'
-    SCORER = 'scorer.json'
+    CALIBRATION = 'calibration.json'
     DECLARE = 'declare.json'
     RECIPE = 'recipe.json'
     BENCHMARK = 'benchmark.json'
 
 
 class Benchmark:
-    """One benchmark, holding its splits, scorer, recipe, and sample length cap."""
+    """One benchmark, holding its splits, calibration, recipe, and sample length cap."""
 
     def __init__(self, directory: pathlib.Path) -> None:
         """
@@ -40,8 +40,8 @@ class Benchmark:
         fields = json.loads((directory / _File.BENCHMARK).read_text())
         self._max_suffix_length = int(fields['max_suffix_length'])
         self._digest = provenance_lib.digest_files(directory / file for file in _File)
-        self._scorer = scorer_lib.Scorer.load(
-            path=directory / _File.SCORER,
+        self._calibration = calibration_lib.Calibration.load(
+            path=directory / _File.CALIBRATION,
             declare=directory / _File.DECLARE,
         )
 
@@ -109,9 +109,9 @@ class Benchmark:
         return self._max_suffix_length
 
     @property
-    def scorer(self) -> scorer_lib.Scorer:
-        """The scorer fitted on train."""
-        return self._scorer
+    def calibration(self) -> calibration_lib.Calibration:
+        """The calibration fitted on train."""
+        return self._calibration
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
@@ -129,7 +129,7 @@ def write(
     train: log_lib.Log,
     validation: log_lib.Log,
     test: log_lib.Log,
-    scorer: scorer_lib.Scorer,
+    calibration: calibration_lib.Calibration,
 ) -> Benchmark:
     """Write a benchmark directory.
 
@@ -139,7 +139,7 @@ def write(
         train: The train split.
         validation: The validation split.
         test: The test split.
-        scorer: The scorer fitted on train.
+        calibration: The calibration fitted on train.
 
     Returns:
         Benchmark: The benchmark just written.
@@ -157,8 +157,8 @@ def write(
         (_File.TEST, test),
     ):
         log_store.write(log=log, path=directory / file)
-    scorer.save(
-        path=directory / _File.SCORER,
+    calibration.save(
+        path=directory / _File.CALIBRATION,
         declare=directory / _File.DECLARE,
     )
     recipe.save(directory / _File.RECIPE)

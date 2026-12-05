@@ -1,8 +1,8 @@
 import pathlib
 
 from pseval.benchmark import benchmark as benchmark_lib
+from pseval.benchmark import calibration as calibration_lib
 from pseval.benchmark import recipe as recipe_lib
-from pseval.metrics import scorer as scorer_lib
 from pseval.preprocessing import pipeline
 
 
@@ -27,7 +27,7 @@ def build(
     """
     log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
 
-    # Filter and split the log, then fit the scorer on train.
+    # Filter and split the log, then fit the calibration on train.
     protocol = recipe.protocol
     log = pipeline.read_original(source=recipe.source, path=log_path)
     max_length = pipeline.length_cutoff(protocol=protocol, log=log)
@@ -37,7 +37,7 @@ def build(
         max_length=max_length,
         case_columns=recipe.source.case_columns,
     )
-    scorer = scorer_lib.Scorer.fit(
+    calibration = calibration_lib.Calibration.fit(
         train=split.train,
         declare_min_support=protocol.declare_min_support,
         declare_min_confidence=protocol.declare_min_confidence,
@@ -49,5 +49,5 @@ def build(
         train=split.train,
         validation=split.validation,
         test=split.test,
-        scorer=scorer,
+        calibration=calibration,
     )

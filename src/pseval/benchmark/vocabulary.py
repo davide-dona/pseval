@@ -13,7 +13,7 @@ UNK = 'UNK'
 
 @dataclasses.dataclass(frozen=True)
 class Vocabulary:
-    """The activity names the scorer tells apart, read off the train split.
+    """The activity names scoring tells apart, read off the train split.
 
     Attributes:
         names: The train activities, sorted, then `UNK`. Any other activity, observed or sampled,

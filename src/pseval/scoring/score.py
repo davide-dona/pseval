@@ -10,9 +10,10 @@ import tqdm
 
 from pseval import provenance as provenance_lib
 from pseval.benchmark import benchmark as benchmark_lib
+from pseval.benchmark import calibration as calibration_lib
 from pseval.generation import store as generation_store
 from pseval.log import log as log_lib
-from pseval.metrics import scorer as scorer_lib
+from pseval.scoring import batch as batch_lib
 from pseval.scoring import store as scoring_store
 
 # The most scoring processes started when none are asked for. On a CUDA device, each opens its own
@@ -26,7 +27,7 @@ class _Worker:
 
     generations: generation_store.GenerationsReader
     test: log_lib.Log
-    scorer: scorer_lib.Scorer
+    calibration: calibration_lib.Calibration
     device: torch.device
 
 
@@ -37,7 +38,7 @@ _worker: _Worker
 def _init_worker(
     generations: pathlib.Path,
     test: log_lib.Log,
-    scorer: scorer_lib.Scorer,
+    calibration: calibration_lib.Calibration,
     device: torch.device,
     processes: int,
 ) -> None:
@@ -48,14 +49,15 @@ def _init_worker(
     _worker = _Worker(
         generations=generation_store.GenerationsReader(generations),
         test=test,
-        scorer=scorer,
+        calibration=calibration,
         device=device,
     )
 
 
 def _score_block(index: int) -> pd.DataFrame:
     """Score one block of the generations file, one scores row per prefix."""
-    return _worker.scorer.score(
+    return batch_lib.score_batch(
+        calibration=_worker.calibration,
         log=_worker.test,
         forecasts=_worker.generations.read_block(index),
         device=_worker.device,
@@ -115,7 +117,7 @@ def score(
                 generations,
                 # Only what scoring reads is sent to each worker, not every column of the split.
                 benchmark_lib.read_test_split(benchmark).core(),
-                benchmark.scorer,
+                benchmark.calibration,
                 device,
                 processes,
             ),

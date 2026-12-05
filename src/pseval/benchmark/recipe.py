@@ -72,7 +72,7 @@ class Recipe:
     Attributes:
         name: The benchmark's name.
         source: How to read the original log.
-        protocol: The filters, split, and scorer constants applied to it.
+        protocol: The filters, split, and calibration constants applied to it.
     """
 
     name: BenchmarkName

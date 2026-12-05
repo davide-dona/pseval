@@ -6,6 +6,7 @@ Scoring turns a generations file into a scores file and reduces the scores to th
 
 | Module | Owns |
 | --- | --- |
+| `batch.py` | `score_batch`: scores rows for a batch of forecasts in memory, from a benchmark's `Calibration`. |
 | `score.py` | `score`: the worker pool that scores a generations file block by block. |
 | `store.py` | The scores Parquet schema, `ScoresWriter` and `Scores`. |
 | `summary.py` | `Summary`: equal-weight means, overall and by prefix and suffix length. |
@@ -13,6 +14,7 @@ Scoring turns a generations file into a scores file and reduces the scores to th
 
 ## Contracts
 
+- `score_batch` trusts its forecasts, which have at least two samples, so no metric guards smaller counts.
 - `score` rejects a generations file from another benchmark and otherwise trusts it: its forecasts were checked once, in `forecast_batches`.
 - Workers are spawned, not forked, so each opens its own CUDA context. `score` reads the test split once and sends its `Log.core()` to every worker, which scores one block per task. Rows are written in file order.
 - The file holds one row per test prefix:

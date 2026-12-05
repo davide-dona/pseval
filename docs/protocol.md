@@ -56,8 +56,8 @@ train and validation case and on every test case that started at or after the se
 
 ## What is fitted on train
 
-The scorer is fitted on the train split alone: the activity vocabulary, a Declare model, and the
-calibration of the signature kernel.
+The calibration is fitted on the train split alone: the activity vocabulary, a Declare model, and
+the time scale of the signature kernel.
 
 A **Declare constraint** is a rule over a finished case, such as "every `a` is eventually
 followed by a `b`". The Declare model keeps the constraints that hold across train: their support
