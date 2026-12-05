@@ -34,16 +34,17 @@ class BackoffMatching(protocol.SuffixModel):
         train = benchmark.train
         self._min_matches = min_matches
         self._rng = np.random.default_rng(seed)
+        self._vocabulary = benchmark.vocabulary
         self._pool = suffix_pool.SuffixPool(train)
-        names, codes = np.unique(train.activities(), return_inverse=True)
-        # The code of every train activity
-        self._vocabulary = {str(name): code for code, name in enumerate(names)}
-        # [events] The activity code of every train event
-        self._codes = codes.astype(np.int64)
+        # [events] The activity code of every train event, never `UNK`, which the vocabulary
+        # keeps out of the train split.
+        self._codes = self._vocabulary.encode(self._pool.activities)
         case_offsets = train.case_offsets()
         case = np.searchsorted(case_offsets, self._pool.starts, side='right') - 1
         # [N] How many events each train prefix holds
         self._prefix_lengths = self._pool.starts - case_offsets[case]
+        # The matching train prefixes of each context seen so far, kept across batches.
+        self._context_matches: dict[tuple[int, ...], np.ndarray] = {}
 
     def sample(
         self, prefixes: log_lib.PrefixBatch, num_samples: int
@@ -58,17 +59,20 @@ class BackoffMatching(protocol.SuffixModel):
         Returns:
             list[forecast_lib.Forecast]: One forecast per prefix, in batch order.
         """
-        # The matching train prefixes of each distinct context in the batch.
-        matches: dict[tuple[int, ...], np.ndarray] = {}
-        forecasts = []
-        for index, prefix_ref in enumerate(prefixes.prefix_refs):
-            # Activities unseen in train get code -1, which no train event holds.
-            context = tuple(self._vocabulary.get(name, -1) for name in prefixes[index]['activity'])
-            if context not in matches:
-                matches[context] = self._matches(context)
-            chosen = self._rng.choice(a=matches[context], size=num_samples)
-            forecasts.append(self._pool.forecast(prefix_ref=prefix_ref, chosen=chosen))
-        return forecasts
+        # An activity unseen in train is coded `UNK`, which no train event holds.
+        codes = self._vocabulary.encode(prefixes.events['activity'].to_numpy())
+        matches = []
+        for prefix_codes in np.split(codes, prefixes.prefix_offsets[1:-1]):
+            context = tuple(prefix_codes.tolist())
+            if context not in self._context_matches:
+                self._context_matches[context] = self._matches(context)
+            matches.append(self._context_matches[context])
+        # [n] How many train prefixes match each prefix
+        sizes = np.array([len(matched) for matched in matches])
+        # [n, K] Position of each sample's train prefix among its prefix's matches
+        draws = self._rng.integers(0, sizes[:, None], size=(len(prefixes), num_samples))
+        chosen = np.stack([matched[draw] for matched, draw in zip(matches, draws, strict=True)])
+        return self._pool.forecasts(prefix_refs=prefixes.prefix_refs, chosen=chosen)
 
     def _matches(self, context: tuple[int, ...]) -> np.ndarray:
         """The train prefixes ending in the longest tail of `context` that enough of them share.

@@ -1,5 +1,6 @@
 import dataclasses
 import pathlib
+from collections.abc import Sequence
 from typing import Self
 
 import pandas as pd
@@ -27,9 +28,6 @@ class ScoresWriter(artifact.ArtifactWriter):
     Used as a context manager, replacing the destination only once writing succeeds.
     """
 
-    # Rows buffered before a block of the scores file is written.
-    _BLOCK_ROWS = 16_384
-
     def __init__(self, path: pathlib.Path, provenance: provenance_lib.Provenance) -> None:
         """
         Args:
@@ -37,30 +35,23 @@ class ScoresWriter(artifact.ArtifactWriter):
             provenance: The model, the benchmark, and the generations file that were scored.
         """
         super().__init__(path=path, provenance=provenance, schema=SCHEMA)
-        self._buffered: list[pd.DataFrame] = []
 
-    def write(self, rows: pd.DataFrame) -> None:
-        """Append scored prefixes, one row each.
-
-        A block is written once at least `_BLOCK_ROWS` rows are buffered.
+    def write(self, frames: Sequence[pd.DataFrame]) -> None:
+        """Write every scored prefix as one table.
 
         Args:
-            rows: One row per prefix, holding every `SCHEMA` column, as `batch.score_batch` returns.
+            frames: Scored prefixes, one row each and frame after frame in file order, each
+                holding every `SCHEMA` column, as `batch.Scorer.score` returns them.
         """
-        self._buffered.append(rows)
-        if sum(map(len, self._buffered)) >= self._BLOCK_ROWS:
-            self._flush()
-
-    def _finish(self) -> None:
-        """Write the rows still buffered as the last block."""
-        if self._buffered:
-            self._flush()
-
-    def _flush(self) -> None:
-        """Write the buffered rows as one block and empty the buffer."""
-        rows = pd.concat(self._buffered, ignore_index=True)
-        self._write_table(pa.Table.from_pandas(rows, schema=SCHEMA, preserve_index=False))
-        self._buffered = []
+        self._write_table(
+            pa.Table.from_batches(
+                [
+                    pa.RecordBatch.from_pandas(frame, schema=SCHEMA, preserve_index=False)
+                    for frame in frames
+                ],
+                schema=SCHEMA,
+            )
+        )
 
 
 @dataclasses.dataclass(frozen=True, eq=False)

@@ -2,8 +2,6 @@ import pandas as pd
 import torch
 
 from pseval._benchmark import benchmark as benchmark_lib
-from pseval._benchmark.components import declare as declare_lib
-from pseval._benchmark.components import time_scale as time_scale_lib
 from pseval._model import protocol, sampling
 from pseval._scoring import batch as batch_lib
 from pseval._scoring import summary as summary_lib
@@ -38,25 +36,18 @@ def validate(
     """
     device = torch.device(device)
     log = benchmark.validation
+    scorer = batch_lib.Scorer.of(benchmark=benchmark, log=log)
     # Score batch by batch, so only one batch of samples is held in memory
-    scored_batches = [
-        batch_lib.score_batch(
-            vocabulary=benchmark.vocabulary,
-            declare=benchmark_lib.component(benchmark=benchmark, kind=declare_lib.DeclareModel),
-            time_scale=benchmark_lib.component(benchmark=benchmark, kind=time_scale_lib.TimeScale),
-            log=log,
-            forecasts=batch,
-            device=device,
-        )
+    frames = [
+        scorer.score(batch, device=device)
         for batch in sampling.forecast_batches(
             model=model,
             log=log,
-            prefix_refs=log.prefix_refs(),
             num_samples=num_samples,
             max_suffix_length=benchmark.generation_limits.max_suffix_length,
             batch_size=batch_size,
         )
     ]
     return summary_lib.summarize(
-        frame=pd.concat(scored_batches, ignore_index=True), names=metrics_base.metric_names()
+        frame=pd.concat(frames, ignore_index=True), names=metrics_base.metric_names()
     )

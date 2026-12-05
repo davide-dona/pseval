@@ -105,11 +105,9 @@ class MetricInputs:
         remaining_times = _per_prefix(
             values=ragged.sums(values=minutes, offsets=offsets), pairings=pairings
         )
+        paths = embedding.embed(codes=codes, minutes=minutes, offsets=offsets)
         signature_grams, activity_grams = gram.grams(
-            embeddings=[
-                embedding.embed(codes=codes, minutes=minutes, offsets=offsets),
-                embedding.embed_activities(codes=codes, offsets=offsets),
-            ],
+            embeddings=[paths.joint, paths.activity],
             groups=ragged.offsets([pairing.num_suffixes for pairing in pairings]),
             device=device,
         )

@@ -7,12 +7,12 @@ import declarray
 import numpy as np
 
 from pseval._benchmark import recipe as recipe_lib
-from pseval._benchmark import splits as splits_lib
 from pseval._benchmark.components import base
+from pseval._log import log as log_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
-class DeclareModel(base.Component):
+class DeclareModel(base.TrainComponent):
     """The Declare model mined on train, on activity names, whose rules full conformance checks.
 
     Attributes:
@@ -24,17 +24,16 @@ class DeclareModel(base.Component):
     model: declarray.DeclareModel
 
     @classmethod
-    def fit(cls, splits: splits_lib.Splits, protocol: recipe_lib.Protocol) -> Self:
+    def fit(cls, train: log_lib.Log, protocol: recipe_lib.Protocol) -> Self:
         """Mine the Declare model on the train split at the protocol's thresholds.
 
         Args:
-            splits: The three splits, of which only train is read.
+            train: The train split.
             protocol: The protocol, setting the `declare_` thresholds.
 
         Returns:
             DeclareModel: The mined model.
         """
-        train = splits.train
         traces = [
             trace.tolist() for trace in np.split(train.activities(), train.case_offsets()[1:-1])
         ]

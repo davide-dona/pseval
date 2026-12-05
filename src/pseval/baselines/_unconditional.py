@@ -34,10 +34,5 @@ class Unconditional(protocol.SuffixModel):
         Returns:
             list[forecast_lib.Forecast]: One forecast per prefix, in batch order.
         """
-        return [
-            self._pool.forecast(
-                prefix_ref=prefix_ref,
-                chosen=self._rng.integers(len(self._pool), size=num_samples),
-            )
-            for prefix_ref in prefixes.prefix_refs
-        ]
+        chosen = self._rng.integers(len(self._pool), size=(len(prefixes), num_samples))
+        return self._pool.forecasts(prefix_refs=prefixes.prefix_refs, chosen=chosen)

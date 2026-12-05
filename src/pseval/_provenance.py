@@ -22,11 +22,12 @@ class Provenance:
     Attributes:
         model: The name of the model whose samples a generations or scores file holds.
         benchmark: The digest of the benchmark generations or scores were produced on.
-        generations: The digest of the generations file scores were computed from.
+        generations: The digest of the generations file scores were computed from, `None` for
+            a generations file.
     """
 
-    model: str | None = None
-    benchmark: Digest | None = None
+    model: str
+    benchmark: Digest
     generations: Digest | None = None
 
     def stamp(self, schema: pa.Schema) -> pa.Schema:
@@ -51,10 +52,11 @@ class Provenance:
         if raw is None:
             raise ValueError('Missing pseval provenance: this file was not written by pseval.')
         payload = json.loads(raw)
+        generations = payload['generations']
         return cls(
             model=payload['model'],
-            benchmark=_optional_digest(payload['benchmark']),
-            generations=_optional_digest(payload['generations']),
+            benchmark=Digest(payload['benchmark']),
+            generations=None if generations is None else Digest(generations),
         )
 
     def require_benchmark_digest(self, expected: Digest) -> None:
@@ -67,13 +69,7 @@ class Provenance:
             ValueError: If it was produced on another one.
         """
         if self.benchmark != expected:
-            raise ValueError(
-                f'Produced on benchmark {str(self.benchmark)[:12]}, not on {expected[:12]}'
-            )
-
-
-def _optional_digest(value: str | None) -> Digest | None:
-    return None if value is None else Digest(value)
+            raise ValueError(f'Produced on benchmark {self.benchmark[:12]}, not on {expected[:12]}')
 
 
 def digest(path: pathlib.Path) -> Digest:

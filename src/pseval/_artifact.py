@@ -73,8 +73,6 @@ class ArtifactWriter:
         traceback: types.TracebackType | None,
     ) -> None:
         try:
-            if exception_type is None:
-                self._finish()
             self._writer.close()
         except BaseException:
             self._partial.unlink(missing_ok=True)
@@ -87,9 +85,6 @@ class ArtifactWriter:
     def _write_table(self, table: pa.Table) -> None:
         """Write one table as one row group."""
         self._writer.write_table(table)
-
-    def _finish(self) -> None:
-        """Write whatever is still buffered, once the block has succeeded."""
 
 
 class ArtifactReader:

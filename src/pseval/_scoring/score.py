@@ -10,11 +10,7 @@ import tqdm
 
 from pseval import _provenance as provenance_lib
 from pseval._benchmark import benchmark as benchmark_lib
-from pseval._benchmark.components import declare as declare_lib
-from pseval._benchmark.components import time_scale as time_scale_lib
-from pseval._benchmark.components import vocabulary as vocabulary_lib
 from pseval._generation import store as generation_store
-from pseval._log import log as log_lib
 from pseval._scoring import batch as batch_lib
 from pseval._scoring import store as scoring_store
 
@@ -28,10 +24,7 @@ class _Worker:
     """What one pool process holds for the whole of its life."""
 
     generations: generation_store.GenerationsReader
-    test: log_lib.Log
-    vocabulary: vocabulary_lib.Vocabulary
-    declare: declare_lib.DeclareModel
-    time_scale: time_scale_lib.TimeScale
+    scorer: batch_lib.Scorer
     device: torch.device
 
 
@@ -40,56 +33,20 @@ _worker: _Worker
 
 
 def _init_worker(
-    generations: pathlib.Path,
-    test: log_lib.Log,
-    vocabulary: vocabulary_lib.Vocabulary,
-    declare: declare_lib.DeclareModel,
-    time_scale: time_scale_lib.TimeScale,
-    device: torch.device,
-    processes: int,
+    generations: pathlib.Path, scorer: batch_lib.Scorer, device: torch.device, processes: int
 ) -> None:
     global _worker
     if device.type == 'cuda':
         # Each process gets an equal share of the device memory, so none runs out of it.
         torch.cuda.set_per_process_memory_fraction(1 / processes, device)
     _worker = _Worker(
-        generations=generation_store.GenerationsReader(generations),
-        test=test,
-        vocabulary=vocabulary,
-        declare=declare,
-        time_scale=time_scale,
-        device=device,
-    )
-
-
-def _scored_columns(test: log_lib.Log) -> log_lib.Log:
-    """The test split reduced to what scoring reads, so each worker is sent only that.
-
-    Args:
-        test: The test split.
-
-    Returns:
-        log_lib.Log: The same cases, events, and scored prefixes, holding only the case ids, the
-        activities, and the inter-event minutes.
-    """
-    return log_lib.Log(
-        cases=test.cases()[['case_id']],
-        events=test.events()[['activity', 'inter_event_minutes']],
-        case_offsets=test.case_offsets(),
-        shortest_prefix_lengths=test.shortest_prefix_lengths(),
+        generations=generation_store.GenerationsReader(generations), scorer=scorer, device=device
     )
 
 
 def _score_block(index: int) -> pd.DataFrame:
     """Score one block of the generations file, one scores row per prefix."""
-    return batch_lib.score_batch(
-        vocabulary=_worker.vocabulary,
-        declare=_worker.declare,
-        time_scale=_worker.time_scale,
-        log=_worker.test,
-        forecasts=_worker.generations.read_block(index),
-        device=_worker.device,
-    )
+    return _worker.scorer.score(_worker.generations.read_block(index), device=_worker.device)
 
 
 def score(
@@ -133,26 +90,21 @@ def score(
         generations=provenance_lib.digest(generations),
     )
     processes = workers if workers is not None else min(os.cpu_count() or 1, MAX_DEFAULT_WORKERS)
+    scorer = batch_lib.Scorer.of(benchmark=benchmark, log=benchmark_lib.read_test_split(benchmark))
+    frames = []
     with (
-        scoring_store.ScoresWriter(path, provenance) as writer,
         tqdm.tqdm(total=num_prefixes, desc='Scoring', unit='prefix') as progress,
         # Spawned rather than forked, so each process can open its own CUDA context.
         futures.ProcessPoolExecutor(
             max_workers=processes,
             mp_context=multiprocessing.get_context('spawn'),
             initializer=_init_worker,
-            initargs=(
-                generations,
-                _scored_columns(benchmark_lib.read_test_split(benchmark)),
-                benchmark.vocabulary,
-                benchmark_lib.component(benchmark=benchmark, kind=declare_lib.DeclareModel),
-                benchmark_lib.component(benchmark=benchmark, kind=time_scale_lib.TimeScale),
-                device,
-                processes,
-            ),
+            initargs=(generations, scorer, device, processes),
         ) as executor,
     ):
-        for block in executor.map(_score_block, range(num_blocks)):
-            writer.write(block)
-            progress.update(len(block))
+        for frame in executor.map(_score_block, range(num_blocks)):
+            frames.append(frame)
+            progress.update(len(frame))
+    with scoring_store.ScoresWriter(path=path, provenance=provenance) as writer:
+        writer.write(frames)
     return path

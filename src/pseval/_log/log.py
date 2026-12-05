@@ -117,10 +117,6 @@ class Log:
         """A copy of the events, one row per event, each case's rows consecutive."""
         return self._events.copy()
 
-    def case_ids(self) -> np.ndarray:
-        """`[cases]` the id of every case, in log order."""
-        return self._case_ids.copy()
-
     def activities(self) -> np.ndarray:
         """`[events]` the activity name of every event."""
         return self._activities.copy()
@@ -165,6 +161,24 @@ class Log:
         case, length = self._prefix_positions()
         return self._offsets[case] + length, self._offsets[case + 1]
 
+    def prefix_rows(
+        self, prefix_refs: Sequence[PrefixRef]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Locate prefixes of this log and their observed suffixes among the rows of `events()`.
+
+        Args:
+            prefix_refs: Prefixes of this log.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray, np.ndarray]: `(case_starts, suffix_starts, case_stops)`,
+            each `[prefixes]` int64 in the order of `prefix_refs`: the first row of each prefix,
+            which is its case's first, the first row of its observed suffix, which is the
+            past-the-end row of the prefix, and the past-the-end row of its case.
+        """
+        return self._prefix_rows(
+            prefix_refs=prefix_refs, case_index=self._case_indices(prefix_refs)
+        )
+
     def batch(self, prefix_refs: Sequence[PrefixRef]) -> PrefixBatch:
         """Gather the observed events of prefixes of this log, in the order of `prefix_refs`.
 
@@ -174,12 +188,11 @@ class Log:
         Returns:
             PrefixBatch: The prefixes and their events, nothing past each prefix's last.
         """
-        case_index = np.fromiter(
-            (self._case_index[ref.case_id] for ref in prefix_refs), np.int64, len(prefix_refs)
+        case_index = self._case_indices(prefix_refs)
+        case_starts, suffix_starts, _ = self._prefix_rows(
+            prefix_refs=prefix_refs, case_index=case_index
         )
-        starts = self._offsets[case_index]
-        lengths = np.fromiter((ref.length for ref in prefix_refs), np.int64, len(prefix_refs))
-        rows, prefix_offsets = ragged.gather(starts=starts, stops=starts + lengths)
+        rows, prefix_offsets = ragged.gather(starts=case_starts, stops=suffix_starts)
         return PrefixBatch(
             prefix_refs=tuple(prefix_refs),
             cases=self._cases.iloc[case_index].reset_index(drop=True),
@@ -187,22 +200,19 @@ class Log:
             prefix_offsets=prefix_offsets,
         )
 
-    def prefix_activities(self, prefix_ref: PrefixRef) -> np.ndarray:
-        """The activity names `[length]` of one prefix, a read-only view."""
-        start, stop = self._prefix_bounds(prefix_ref)
-        return self._activities[start:stop]
+    def _case_indices(self, prefix_refs: Sequence[PrefixRef]) -> np.ndarray:
+        """`[prefixes]` int64 index of each prefix's case, in log order."""
+        return np.fromiter(
+            (self._case_index[ref.case_id] for ref in prefix_refs), np.int64, len(prefix_refs)
+        )
 
-    def suffix_activities(self, prefix_ref: PrefixRef) -> np.ndarray:
-        """The activity names `[L]` of the observed suffix following one prefix, a read-only
-        view."""
-        start, stop = self._suffix_bounds(prefix_ref)
-        return self._activities[start:stop]
-
-    def suffix_inter_event_minutes(self, prefix_ref: PrefixRef) -> np.ndarray:
-        """The float64 minutes `[L]` before each event of the observed suffix following one
-        prefix, the first from the prefix's last event, a read-only view."""
-        start, stop = self._suffix_bounds(prefix_ref)
-        return self._minutes[start:stop]
+    def _prefix_rows(
+        self, prefix_refs: Sequence[PrefixRef], case_index: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The `prefix_rows` of prefixes whose cases are at `case_index`."""
+        case_starts = self._offsets[case_index]
+        lengths = np.fromiter((ref.length for ref in prefix_refs), np.int64, len(prefix_refs))
+        return case_starts, case_starts + lengths, self._offsets[case_index + 1]
 
     def _prefix_positions(self) -> tuple[np.ndarray, np.ndarray]:
         """Every scored prefix as arrays, in the order of `prefix_refs`.
@@ -219,31 +229,14 @@ class Log:
         rank = ragged.positions(prefix_offsets)
         return case, shortest[case] + rank
 
-    def _prefix_bounds(self, prefix_ref: PrefixRef) -> tuple[int, int]:
-        """The `[start, stop)` rows of one prefix."""
-        start = int(self._offsets[self._case_index[prefix_ref.case_id]])
-        return start, start + int(prefix_ref.length)
-
-    def _suffix_bounds(self, prefix_ref: PrefixRef) -> tuple[int, int]:
-        """The `[start, stop)` rows of the observed suffix following one prefix."""
-        _, start = self._prefix_bounds(prefix_ref)
-        return start, int(self._offsets[self._case_index[prefix_ref.case_id] + 1])
-
     @functools.cached_property
     def _case_index(self) -> dict[CaseId, int]:
         return {case_id: index for index, case_id in enumerate(self._case_ids)}
 
     @functools.cached_property
     def _activities(self) -> np.ndarray:
-        return _read_only(self._events['activity'].astype(str).to_numpy(dtype=object))
+        return self._events['activity'].astype(str).to_numpy(dtype=object)
 
     @functools.cached_property
     def _minutes(self) -> np.ndarray:
-        # Copied, since `to_numpy` may return a view of the events frame.
-        return _read_only(self._events['inter_event_minutes'].to_numpy(np.float64, copy=True))
-
-
-def _read_only(array: np.ndarray) -> np.ndarray:
-    """Lock an array against writes, so slices of it can be handed out without a copy."""
-    array.flags.writeable = False
-    return array
+        return self._events['inter_event_minutes'].to_numpy(np.float64)

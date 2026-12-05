@@ -3,7 +3,6 @@ from typing import ClassVar, Self
 
 import numpy as np
 
-from pseval._benchmark import recipe as recipe_lib
 from pseval._benchmark import splits as splits_lib
 from pseval._benchmark.components import base
 
@@ -22,7 +21,7 @@ class GenerationLimits(base.Component):
     max_suffix_length: int
 
     @classmethod
-    def fit(cls, splits: splits_lib.Splits, protocol: recipe_lib.Protocol) -> Self:
+    def from_splits(cls, splits: splits_lib.Splits) -> Self:
         """Read the limits off the three splits.
 
         The only component read off the test split, and only this integer leaves it, so a
@@ -30,7 +29,6 @@ class GenerationLimits(base.Component):
 
         Args:
             splits: The three splits.
-            protocol: The protocol, which the limits do not depend on.
 
         Returns:
             GenerationLimits: The limits.
