@@ -23,7 +23,7 @@ A `Log` holds two tables:
 `case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return
 the two event columns every model uses as arrays in the same row order.
 
-`benchmark.max_suffix_length` is the most events one sample may hold. It is the longest case in
+`benchmark.generation_limits.max_suffix_length` is the most events one sample may hold. It is the longest case in
 the benchmark minus one, the longest suffix any case has, so a model that ends samples on its
 own rarely reaches it.
 

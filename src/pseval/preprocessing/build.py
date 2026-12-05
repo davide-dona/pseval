@@ -1,7 +1,6 @@
 import pathlib
 
 from pseval.benchmark import benchmark as benchmark_lib
-from pseval.benchmark import calibration as calibration_lib
 from pseval.benchmark import recipe as recipe_lib
 from pseval.preprocessing import pipeline
 
@@ -26,28 +25,11 @@ def build(
         ValueError: If the log does not match the recipe's `source`.
     """
     log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
-
-    # Filter and split the log, then fit the calibration on train.
-    protocol = recipe.protocol
     log = pipeline.read_original(source=recipe.source, path=log_path)
-    max_length = pipeline.length_cutoff(protocol=protocol, log=log)
-    split = pipeline.split_log(
-        protocol=protocol,
+    splits = pipeline.split_log(
+        protocol=recipe.protocol,
         log=log,
-        max_length=max_length,
+        max_length=pipeline.length_cutoff(protocol=recipe.protocol, log=log),
         case_columns=recipe.source.case_columns,
     )
-    calibration = calibration_lib.Calibration.fit(
-        train=split.train,
-        declare_min_support=protocol.declare_min_support,
-        declare_min_confidence=protocol.declare_min_confidence,
-        declare_max_cardinality=protocol.declare_max_cardinality,
-    )
-    return benchmark_lib.write(
-        directory=directory,
-        recipe=recipe,
-        train=split.train,
-        validation=split.validation,
-        test=split.test,
-        calibration=calibration,
-    )
+    return benchmark_lib.create(directory, recipe=recipe, splits=splits)

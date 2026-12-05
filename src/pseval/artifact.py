@@ -1,3 +1,4 @@
+import json
 import pathlib
 import types
 from collections.abc import Mapping, Sequence
@@ -8,6 +9,28 @@ import pyarrow.parquet as pq
 
 from pseval import provenance as provenance_lib
 from pseval.log import log as log_lib
+
+
+def write_json(path: pathlib.Path, payload: Any) -> None:
+    """Write a JSON file, in the one format every JSON file pseval writes uses.
+
+    Args:
+        path: The destination file.
+        payload: The JSON-serializable content.
+    """
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + '\n')
+
+
+def read_json(path: pathlib.Path) -> Any:
+    """Read a JSON file written by `write_json`.
+
+    Args:
+        path: The JSON file.
+
+    Returns:
+        Any: The decoded content.
+    """
+    return json.loads(path.read_text())
 
 
 class ArtifactWriter:

@@ -1,8 +1,7 @@
-import dataclasses
-
 import numpy as np
 import pandas as pd
 
+from pseval.benchmark import splits as splits_lib
 from pseval.log import log as log_lib
 
 
@@ -36,25 +35,6 @@ def add_inter_event_minutes(log: pd.DataFrame) -> pd.DataFrame:
     return log.assign(**{'inter_event_minutes': minutes})
 
 
-@dataclasses.dataclass(frozen=True)
-class OutOfTimeSplit:
-    """A log split out of time, every split some whole cases of the log with their shortest
-    scored prefix lengths.
-
-    Attributes:
-        train: The cases finished before the separation and not drawn for validation, every
-            prefix scored.
-        validation: A seeded random sample of the cases finished before the separation, every
-            prefix scored.
-        test: The cases still running at the separation. On a case started before the separation
-            the shortest scored prefix is the first reaching past it, on every other case 1.
-    """
-
-    train: log_lib.Log
-    validation: log_lib.Log
-    test: log_lib.Log
-
-
 def out_of_time_split(
     log: pd.DataFrame,
     *,
@@ -62,7 +42,7 @@ def out_of_time_split(
     test_fraction: float,
     seed: int,
     case_columns: tuple[str, ...],
-) -> OutOfTimeSplit:
+) -> splits_lib.Splits:
     """Split a log out of time into train and test, and sample validation from train.
 
     Cases are ranked by start time, ties broken by case id. The separation is the start of the
@@ -79,7 +59,9 @@ def out_of_time_split(
             the events to the cases.
 
     Returns:
-        The three splits, each with its shortest scored prefix lengths.
+        The three splits, each with its shortest scored prefix lengths: 1 on every train and
+        validation case, and on a test case started before the separation the first prefix
+        reaching past it.
     """
     # Get the start and stop timestamps of every case, indexed by case id in sorted order.
     edges = log.groupby('case_id')['timestamp'].agg(['min', 'max'])
@@ -116,7 +98,7 @@ def out_of_time_split(
     # Every train and validation prefix is scored.
     every_prefix = pd.Series(1, index=pd.Index(train_cases))
     in_validation = train['case_id'].isin(validation_cases)
-    return OutOfTimeSplit(
+    return splits_lib.Splits(
         # The remaining train cases are those not drawn for validation
         train=_log(
             train[~in_validation],

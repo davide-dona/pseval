@@ -1,18 +1,22 @@
 import dataclasses
 import functools
-from typing import Self
+import pathlib
+from typing import ClassVar, Self
 
 import numpy as np
 import pandas as pd
 
-from pseval.log import log as log_lib
+from pseval import artifact
+from pseval.benchmark import recipe as recipe_lib
+from pseval.benchmark import splits as splits_lib
+from pseval.benchmark.components import base
 
 # The vocabulary entry an activity unseen in the train split is scored as.
 UNK = 'UNK'
 
 
 @dataclasses.dataclass(frozen=True)
-class Vocabulary:
+class Vocabulary(base.Component):
     """The activity names scoring tells apart, read off the train split.
 
     Attributes:
@@ -20,14 +24,17 @@ class Vocabulary:
             is scored as `UNK`.
     """
 
+    FILE: ClassVar[str] = 'vocabulary.json'
+
     names: tuple[str, ...]
 
     @classmethod
-    def fit(cls, train: log_lib.Log) -> Self:
+    def fit(cls, splits: splits_lib.Splits, protocol: recipe_lib.Protocol) -> Self:
         """Read the vocabulary off the train split.
 
         Args:
-            train: The train split.
+            splits: The three splits, of which only train is read.
+            protocol: The protocol, which the vocabulary does not depend on.
 
         Returns:
             Vocabulary: The train activities and `UNK`.
@@ -35,10 +42,15 @@ class Vocabulary:
         Raises:
             ValueError: If the train split holds an activity named `UNK`.
         """
-        activities = set(train.activities().tolist())
+        activities = set(splits.train.activities().tolist())
         if UNK in activities:
             raise ValueError(f'The train split holds an activity named {UNK}')
         return cls(names=(*sorted(activities), UNK))
+
+    @classmethod
+    def load(cls, path: pathlib.Path) -> Self:
+        # JSON reads `names` back as a list.
+        return cls(names=tuple(artifact.read_json(path)['names']))
 
     @functools.cached_property
     def _index(self) -> pd.Index:

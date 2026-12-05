@@ -38,14 +38,19 @@ def validate(
     # Score batch by batch, so only one batch of samples is held in memory
     scored_batches = [
         batch_lib.score_batch(
-            calibration=benchmark.calibration, log=log, forecasts=batch, device=device
+            vocabulary=benchmark.vocabulary,
+            declare=benchmark.declare,
+            time_scale=benchmark.time_scale,
+            log=log,
+            forecasts=batch,
+            device=device,
         )
         for batch in sampling.forecast_batches(
             model=model,
             log=log,
             prefix_refs=log.prefix_refs(),
             num_samples=num_samples,
-            max_suffix_length=benchmark.max_suffix_length,
+            max_suffix_length=benchmark.generation_limits.max_suffix_length,
             batch_size=batch_size,
         )
     ]

@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from pseval.benchmark import recipe as recipe_lib
+from pseval.benchmark import splits as splits_lib
 from pseval.preprocessing import filters
 from pseval.preprocessing import split as split_lib
 
@@ -74,7 +75,7 @@ def split_log(
     *,
     max_length: int,
     case_columns: tuple[str, ...],
-) -> split_lib.OutOfTimeSplit:
+) -> splits_lib.Splits:
     """Filter, sort, and split an original log.
 
     Drops the cases running longer than the duration percentile or holding more than
@@ -89,7 +90,7 @@ def split_log(
         case_columns: The case attribute columns, constant within every case.
 
     Returns:
-        split_lib.OutOfTimeSplit: The split of the kept cases.
+        splits_lib.Splits: The split of the kept cases.
     """
     max_duration_days = float(
         np.percentile(filters.case_durations(log), protocol.max_duration_percentile)

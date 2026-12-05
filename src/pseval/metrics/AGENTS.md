@@ -1,6 +1,6 @@
 # Metrics Guide
 
-Metrics score the `K` samples of a prefix against its observed suffix, from `MetricInputs` in vocabulary codes. The fitted state they read, `Calibration`, belongs to `benchmark`, and turning forecasts into scores rows belongs to `scoring`.
+Metrics score the `K` samples of a prefix against its observed suffix, from `MetricInputs` in vocabulary codes. The fitted state they read, the vocabulary, Declare model, and time scale components, belongs to `benchmark`, and turning forecasts into scores rows belongs to `scoring`.
 
 ## Layout
 
@@ -10,7 +10,7 @@ Metrics score the `K` samples of a prefix against its observed suffix, from `Met
 | `inputs.py` | `Pairing`, a prefix and its `K + 1` suffixes in codes, and `MetricInputs`, the values its metrics share. |
 | `families/` | One module per `Family`, holding its `Metric` subclasses, the only place a column is named. |
 | `scoring_rules.py` | Pure numeric scoring rules: CRPS, kernel score, their spreads, and randomized PIT. |
-| `signature/embedding.py` | `PathEmbedding` and `Paths`: calibration and the path embedding of suffixes. |
+| `signature/embedding.py` | `PathEmbedding`, `Paths`, and `fit_time_scale`: the path embedding of suffixes and its time scale formula. |
 | `signature/gram.py` | `grams`: the normalized kernel matrices of groups of paths. |
 | `signature/solver.py` | `pair_kernels`: pySigLib's solver on pairs of paths, chunked by grid size. |
 

@@ -1,7 +1,8 @@
 import dataclasses
-import json
 import pathlib
-from typing import NewType, Self
+from typing import ClassVar, NewType, Self
+
+from pseval import artifact
 
 # The name of a benchmark, which `Benchmark.from_hub` looks it up by.
 BenchmarkName = NewType('BenchmarkName', str)
@@ -72,8 +73,10 @@ class Recipe:
     Attributes:
         name: The benchmark's name.
         source: How to read the original log.
-        protocol: The filters, split, and calibration constants applied to it.
+        protocol: The filters, split, and Declare constants applied to it.
     """
+
+    FILE: ClassVar[str] = 'recipe.json'
 
     name: BenchmarkName
     source: Source
@@ -85,9 +88,7 @@ class Recipe:
         Args:
             path: The destination file.
         """
-        pathlib.Path(path).write_text(
-            json.dumps(dataclasses.asdict(self), indent=2, sort_keys=True) + '\n'
-        )
+        artifact.write_json(path=pathlib.Path(path), payload=dataclasses.asdict(self))
 
     @classmethod
     def load(cls, path: str | pathlib.Path) -> Self:
@@ -104,7 +105,7 @@ class Recipe:
             TypeError: If the file misses a field or names an unknown one. The recipe classes
                 have no defaults, so a file keeps its meaning across releases.
         """
-        payload = json.loads(pathlib.Path(path).read_text())
+        payload = artifact.read_json(pathlib.Path(path))
         source = payload['source']
         return cls(
             **payload

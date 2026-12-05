@@ -16,4 +16,4 @@ A log is a split as a model reads it: its cases, their events, and the prefixes 
     2. `events`, a list of structs with the event columns of `Log`.
 
     `store.check_case_columns` refuses a case column named `shortest_prefix_length` or `events`.
-- A log file carries no provenance and is not written atomically: it lives only inside a benchmark directory, which `benchmark.write` creates fresh and the benchmark digest covers.
+- A log file carries no provenance and is not written atomically: it lives only inside a benchmark directory, which `benchmark.create` creates fresh and the benchmark digest covers.

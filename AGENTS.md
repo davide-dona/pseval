@@ -38,11 +38,11 @@ Read the most specific guide before changing files in its scope.
 | --- | --- |
 | A log and its Parquet format: `Log`, `PrefixRef`, `PrefixBatch` | [`src/pseval/log/AGENTS.md`](src/pseval/log/AGENTS.md) |
 | The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/model/AGENTS.md`](src/pseval/model/AGENTS.md) |
-| Recipes, the benchmark directory, the calibration and vocabulary fitted on train, the Hub, and `scripts/publish.py` | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
+| Recipes, the benchmark directory and its components, creating and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/benchmark/AGENTS.md`](src/pseval/benchmark/AGENTS.md) |
 | Reading an original log, filtering, splitting, and building | [`src/pseval/preprocessing/AGENTS.md`](src/pseval/preprocessing/AGENTS.md) |
 | The flat arrays-with-offsets layout | `src/pseval/ragged.py` |
 | Provenance and file digests | `src/pseval/provenance.py` |
-| Atomic Parquet artifacts and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
+| Atomic Parquet artifacts, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/artifact.py` |
 | Generation and the generations file | [`src/pseval/generation/AGENTS.md`](src/pseval/generation/AGENTS.md) |
 | Metrics, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
 | Baseline models a model author compares with, such as `Unconditional` | `src/pseval/baselines/unconditional.py` |

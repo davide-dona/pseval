@@ -1,7 +1,6 @@
 import dataclasses
 import itertools
 from collections.abc import Sequence
-from typing import Self
 
 import numpy as np
 
@@ -30,6 +29,22 @@ class Paths:
     index: np.ndarray
 
 
+def fit_time_scale(minutes: Sequence[np.ndarray]) -> float:
+    """Fit the time scale of `PathEmbedding` on training suffixes, the inverse mean `log1p` of
+    their minutes.
+
+    The mean time step then has the length of an activity step.
+
+    Args:
+        minutes: The `[L]` inter-event minutes of each suffix.
+
+    Returns:
+        float: The time scale.
+    """
+    pooled = np.concatenate([np.zeros(0), *minutes])
+    return 1.0 / float(np.log1p(pooled).mean())
+
+
 @dataclasses.dataclass(frozen=True)
 class PathEmbedding:
     """Embedding of suffixes as paths of their times and activity counts, for the signature
@@ -49,19 +64,6 @@ class PathEmbedding:
 
     time_scale: float
     alphabet: int
-
-    @classmethod
-    def fit(cls, minutes: Sequence[np.ndarray], *, alphabet: int) -> Self:
-        """Fit the time scale on training suffixes, the inverse mean `log1p` of their minutes.
-
-        The mean time step then has the length of an activity step.
-
-        Args:
-            minutes: The `[L]` inter-event minutes of each suffix.
-            alphabet: Number of activity axes.
-        """
-        pooled = np.concatenate([np.zeros(0), *minutes])
-        return cls(time_scale=1.0 / float(np.log1p(pooled).mean()), alphabet=alphabet)
 
     def embed(self, codes: np.ndarray, minutes: np.ndarray, offsets: np.ndarray) -> Paths:
         """Embed suffixes as paths of their times and activity counts.

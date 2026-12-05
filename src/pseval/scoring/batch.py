@@ -5,15 +5,20 @@ import pandas as pd
 import torch
 
 from pseval import artifact
-from pseval.benchmark import calibration as calibration_lib
+from pseval.benchmark.components import declare as declare_lib
+from pseval.benchmark.components import time_scale as time_scale_lib
+from pseval.benchmark.components import vocabulary as vocabulary_lib
 from pseval.log import log as log_lib
 from pseval.metrics import base as metrics_base
 from pseval.metrics import inputs as inputs_lib
+from pseval.metrics.signature import embedding as embedding_lib
 from pseval.model import forecast as forecast_lib
 
 
 def score_batch(
-    calibration: calibration_lib.Calibration,
+    vocabulary: vocabulary_lib.Vocabulary,
+    declare: declare_lib.DeclareModel,
+    time_scale: time_scale_lib.TimeScale,
     log: log_lib.Log,
     forecasts: Sequence[forecast_lib.Forecast],
     *,
@@ -26,7 +31,9 @@ def score_batch(
     whether a prefix, an observed suffix, or a sample holds them.
 
     Args:
-        calibration: The benchmark's calibration, fitted on train.
+        vocabulary: The benchmark's vocabulary, which codes every activity.
+        declare: The benchmark's Declare model, which full conformance checks.
+        time_scale: The benchmark's time scale of the path embedding.
         log: The split the prefixes were taken from.
         forecasts: The forecasts to score.
         device: The device the signature kernels are solved on.
@@ -37,13 +44,16 @@ def score_batch(
         metric, in `metrics_base.metric_names()` order.
     """
     pairings = [
-        _pairing(calibration=calibration, log=log, forecast=forecast) for forecast in forecasts
+        _pairing(vocabulary=vocabulary, log=log, forecast=forecast) for forecast in forecasts
     ]
     batch = inputs_lib.MetricInputs.of_batch(
         pairings,
-        declare_checker=calibration.declare_checker,
-        embedding=calibration.embedding,
-        alphabet=calibration.vocabulary.names,
+        declare_checker=declare.checker,
+        # One activity axis per vocabulary entry.
+        embedding=embedding_lib.PathEmbedding(
+            time_scale=time_scale.value, alphabet=len(vocabulary.names)
+        ),
+        alphabet=vocabulary.names,
         device=device,
     )
     keys = pd.DataFrame(
@@ -63,7 +73,7 @@ def score_batch(
 
 
 def _pairing(
-    calibration: calibration_lib.Calibration,
+    vocabulary: vocabulary_lib.Vocabulary,
     log: log_lib.Log,
     forecast: forecast_lib.Forecast,
 ) -> inputs_lib.Pairing:
@@ -71,9 +81,7 @@ def _pairing(
     prefix_activities = log.prefix_activities(forecast.prefix_ref)
     observed = log.suffix_activities(forecast.prefix_ref)
     # One lookup codes the prefix, the samples, and the observed suffix, in that order.
-    codes = calibration.vocabulary.encode(
-        np.concatenate([prefix_activities, forecast.activities, observed])
-    )
+    codes = vocabulary.encode(np.concatenate([prefix_activities, forecast.activities, observed]))
     return inputs_lib.Pairing(
         prefix_ref=forecast.prefix_ref,
         prefix_codes=codes[: len(prefix_activities)],

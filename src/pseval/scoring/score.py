@@ -10,7 +10,9 @@ import tqdm
 
 from pseval import provenance as provenance_lib
 from pseval.benchmark import benchmark as benchmark_lib
-from pseval.benchmark import calibration as calibration_lib
+from pseval.benchmark.components import declare as declare_lib
+from pseval.benchmark.components import time_scale as time_scale_lib
+from pseval.benchmark.components import vocabulary as vocabulary_lib
 from pseval.generation import store as generation_store
 from pseval.log import log as log_lib
 from pseval.scoring import batch as batch_lib
@@ -27,7 +29,9 @@ class _Worker:
 
     generations: generation_store.GenerationsReader
     test: log_lib.Log
-    calibration: calibration_lib.Calibration
+    vocabulary: vocabulary_lib.Vocabulary
+    declare: declare_lib.DeclareModel
+    time_scale: time_scale_lib.TimeScale
     device: torch.device
 
 
@@ -38,7 +42,9 @@ _worker: _Worker
 def _init_worker(
     generations: pathlib.Path,
     test: log_lib.Log,
-    calibration: calibration_lib.Calibration,
+    vocabulary: vocabulary_lib.Vocabulary,
+    declare: declare_lib.DeclareModel,
+    time_scale: time_scale_lib.TimeScale,
     device: torch.device,
     processes: int,
 ) -> None:
@@ -49,7 +55,9 @@ def _init_worker(
     _worker = _Worker(
         generations=generation_store.GenerationsReader(generations),
         test=test,
-        calibration=calibration,
+        vocabulary=vocabulary,
+        declare=declare,
+        time_scale=time_scale,
         device=device,
     )
 
@@ -57,7 +65,9 @@ def _init_worker(
 def _score_block(index: int) -> pd.DataFrame:
     """Score one block of the generations file, one scores row per prefix."""
     return batch_lib.score_batch(
-        calibration=_worker.calibration,
+        vocabulary=_worker.vocabulary,
+        declare=_worker.declare,
+        time_scale=_worker.time_scale,
         log=_worker.test,
         forecasts=_worker.generations.read_block(index),
         device=_worker.device,
@@ -117,7 +127,9 @@ def score(
                 generations,
                 # Only what scoring reads is sent to each worker, not every column of the split.
                 benchmark_lib.read_test_split(benchmark).core(),
-                benchmark.calibration,
+                benchmark.vocabulary,
+                benchmark.declare,
+                benchmark.time_scale,
                 device,
                 processes,
             ),

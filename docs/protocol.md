@@ -11,7 +11,7 @@ one sees.
 Three filters drop whole cases.
 
 1. **Length outliers.** A case holding more events than the `max_length_percentile` (98.5)
-   percentile of case lengths in the whole log is dropped. The benchmark's `max_suffix_length`
+   percentile of case lengths in the whole log is dropped. The benchmark's `generation_limits.max_suffix_length`
    is the longest case kept, minus one, since a prefix holds at least one event.
 2. **Duration outliers.** A case running longer, first event to last, than the
    `max_duration_percentile` (99.9) percentile of case durations is dropped. Such a case usually
@@ -56,8 +56,9 @@ train and validation case and on every test case that started at or after the se
 
 ## What is fitted on train
 
-The calibration is fitted on the train split alone: the activity vocabulary, a Declare model, and
-the time scale of the signature kernel.
+Three components are fitted on the train split alone: the activity vocabulary, a Declare model,
+and the time scale of the signature kernel. The generation limits are the only state read off every
+split, and they hold one integer, `max_suffix_length`.
 
 A **Declare constraint** is a rule over a finished case, such as "every `a` is eventually
 followed by a `b`". The Declare model keeps the constraints that hold across train: their support

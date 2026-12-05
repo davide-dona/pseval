@@ -61,7 +61,7 @@ from pseval import preprocessing
 benchmark = preprocessing.build(recipe, log_path='logs/mylog.csv', directory='benchmarks/mylog')
 ```
 
-`build` filters and splits the log, fits the calibration on train, and writes the directory. It
+`build` filters and splits the log, fits the vocabulary, Declare model, and time scale on train, reads the generation limits off the splits, and writes the directory. It
 refuses a directory that already exists. Later, open the benchmark with:
 
 ```python

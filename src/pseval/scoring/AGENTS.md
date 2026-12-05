@@ -6,7 +6,7 @@ Scoring turns a generations file into a scores file and reduces the scores to th
 
 | Module | Owns |
 | --- | --- |
-| `batch.py` | `score_batch`: scores rows for a batch of forecasts in memory, from a benchmark's `Calibration`. |
+| `batch.py` | `score_batch`: scores rows for a batch of forecasts in memory, from a benchmark's vocabulary, Declare model, and time scale, which also set the path embedding. |
 | `score.py` | `score`: the worker pool that scores a generations file block by block. |
 | `store.py` | The scores Parquet schema, `ScoresWriter` and `Scores`. |
 | `summary.py` | `Summary`: the equal-weight mean of every metric. |

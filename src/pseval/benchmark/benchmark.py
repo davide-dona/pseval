@@ -1,49 +1,38 @@
-import enum
 import functools
-import json
 import pathlib
 from typing import Self
 
-import numpy as np
-
 from pseval import provenance as provenance_lib
-from pseval.benchmark import calibration as calibration_lib
-from pseval.benchmark import hub
+from pseval.benchmark import components, hub
 from pseval.benchmark import recipe as recipe_lib
+from pseval.benchmark import splits as splits_lib
+from pseval.benchmark.components import declare as declare_lib
+from pseval.benchmark.components import generation_limits as generation_limits_lib
+from pseval.benchmark.components import time_scale as time_scale_lib
+from pseval.benchmark.components import vocabulary as vocabulary_lib
 from pseval.log import log as log_lib
-from pseval.log import store as log_store
 
 
-class _File(enum.StrEnum):
-    """The files of a benchmark directory, each valued by its name. The benchmark digest covers
-    exactly these."""
-
-    TRAIN = 'train.parquet'
-    VALIDATION = 'validation.parquet'
-    TEST = 'test.parquet'
-    CALIBRATION = 'calibration.json'
-    DECLARE = 'declare.json'
-    RECIPE = 'recipe.json'
-    BENCHMARK = 'benchmark.json'
+def files() -> tuple[str, ...]:
+    """The files of a benchmark directory, each named by the type that stores it. The benchmark
+    digest covers exactly these."""
+    return (*splits_lib.Split, recipe_lib.Recipe.FILE, *components.REGISTRY)
 
 
 class Benchmark:
-    """One benchmark, holding its splits, calibration, recipe, and sample length cap."""
+    """One benchmark: its splits, its recipe, and every component fitted on them."""
 
     def __init__(self, directory: pathlib.Path) -> None:
         """
         Args:
-            directory: The benchmark directory, as `write` lays it out.
+            directory: The benchmark directory, as `create` lays it out.
         """
         self._directory = directory
-        self._recipe = recipe_lib.Recipe.load(directory / _File.RECIPE)
-        fields = json.loads((directory / _File.BENCHMARK).read_text())
-        self._max_suffix_length = int(fields['max_suffix_length'])
-        self._digest = provenance_lib.digest_files(directory / file for file in _File)
-        self._calibration = calibration_lib.Calibration.load(
-            path=directory / _File.CALIBRATION,
-            declare=directory / _File.DECLARE,
-        )
+        self._recipe = recipe_lib.Recipe.load(directory / recipe_lib.Recipe.FILE)
+        self._components = {
+            kind: kind.load(directory / kind.FILE) for kind in components.REGISTRY.values()
+        }
+        self._digest = provenance_lib.digest_files(directory / file for file in files())
 
     @classmethod
     def from_hub(cls, name: str) -> Self:
@@ -61,11 +50,11 @@ class Benchmark:
                 another benchmark or files other than a benchmark's.
         """
         directory = hub.download_benchmark(name)
-        files = {path.name for path in directory.iterdir()}
-        layout = {str(file) for file in _File}
-        if files != layout:
+        found = {path.name for path in directory.iterdir()}
+        layout = set(files())
+        if found != layout:
             raise ValueError(
-                f'The {name!r} download holds the files {sorted(files)}, not {sorted(layout)}'
+                f'The {name!r} download holds the files {sorted(found)}, not {sorted(layout)}'
             )
         benchmark = cls(directory)
         if benchmark.recipe.name != name:
@@ -99,73 +88,70 @@ class Benchmark:
         return self._digest
 
     @property
-    def max_suffix_length(self) -> int:
-        """The most events a sample may hold: the longest suffix a case of the benchmark has.
-
-        A prefix holds at least one event, so this is the longest case over the three splits
-        minus one, stored when the benchmark is written. It is read off the test split too, but
-        only this integer leaves it.
-        """
-        return self._max_suffix_length
+    def vocabulary(self) -> vocabulary_lib.Vocabulary:
+        """The train activities and `UNK`, which every other activity is scored as."""
+        return self._component(vocabulary_lib.Vocabulary)
 
     @property
-    def calibration(self) -> calibration_lib.Calibration:
-        """The calibration fitted on train."""
-        return self._calibration
+    def declare(self) -> declare_lib.DeclareModel:
+        """The Declare model mined on train, whose rules full conformance checks."""
+        return self._component(declare_lib.DeclareModel)
+
+    @property
+    def time_scale(self) -> time_scale_lib.TimeScale:
+        """The time scale of the signature kernel's path embedding, fitted on train."""
+        return self._component(time_scale_lib.TimeScale)
+
+    @property
+    def generation_limits(self) -> generation_limits_lib.GenerationLimits:
+        """What a sampled suffix may hold, such as `max_suffix_length`."""
+        return self._component(generation_limits_lib.GenerationLimits)
+
+    def _component[C: components.Component](self, kind: type[C]) -> C:
+        """The loaded component of type `kind`."""
+        stored = self._components[kind]
+        assert isinstance(stored, kind)
+        return stored
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
-        return log_store.read(self._directory / _File.TRAIN)
+        return splits_lib.read(self._directory, splits_lib.Split.TRAIN)
 
     @functools.cached_property
     def validation(self) -> log_lib.Log:
-        return log_store.read(self._directory / _File.VALIDATION)
+        return splits_lib.read(self._directory, splits_lib.Split.VALIDATION)
 
 
-def write(
+def create(
     directory: pathlib.Path,
     *,
     recipe: recipe_lib.Recipe,
-    train: log_lib.Log,
-    validation: log_lib.Log,
-    test: log_lib.Log,
-    calibration: calibration_lib.Calibration,
+    splits: splits_lib.Splits,
 ) -> Benchmark:
-    """Write a benchmark directory.
+    """Fit every component on the splits and write a benchmark directory.
+
+    Every component but the generation limits is fitted on train alone.
 
     Args:
         directory: The benchmark directory to create, which `Benchmark.from_directory` opens.
         recipe: The recipe the benchmark is built from.
-        train: The train split.
-        validation: The validation split.
-        test: The test split.
-        calibration: The calibration fitted on train.
+        splits: The three splits.
 
     Returns:
         Benchmark: The benchmark just written.
 
     Raises:
         FileExistsError: If `directory` exists.
-        ValueError: If a case column takes the name of a column the split format adds.
+        ValueError: If the train split holds an activity named `UNK`.
     """
-    for log in (train, validation, test):
-        log_store.check_case_columns(log.cases().columns)
+    fitted = [
+        kind.fit(splits=splits, protocol=recipe.protocol) for kind in components.REGISTRY.values()
+    ]
     directory.mkdir(parents=True)
-    for file, log in (
-        (_File.TRAIN, train),
-        (_File.VALIDATION, validation),
-        (_File.TEST, test),
-    ):
-        log_store.write(log=log, path=directory / file)
-    calibration.save(
-        path=directory / _File.CALIBRATION,
-        declare=directory / _File.DECLARE,
-    )
-    recipe.save(directory / _File.RECIPE)
-    # A prefix holds at least one event, so the longest suffix is the longest case minus one.
-    lengths = np.concatenate([np.diff(log.case_offsets()) for log in (train, validation, test)])
-    fields = {'max_suffix_length': int(lengths.max()) - 1}
-    (directory / _File.BENCHMARK).write_text(json.dumps(fields, indent=2, sort_keys=True) + '\n')
+    splits.save(directory)
+    recipe.save(directory / recipe_lib.Recipe.FILE)
+    for component in fitted:
+        component.save(directory / component.FILE)
     return Benchmark(directory)
 
 
@@ -183,4 +169,4 @@ def read_test_split(benchmark: Benchmark) -> log_lib.Log:
         log_lib.Log: The test split, whose `prefix_refs` are the prefixes a model is asked about
         and scored on.
     """
-    return log_store.read(benchmark.directory / _File.TEST)
+    return splits_lib.read(benchmark.directory, splits_lib.Split.TEST)
