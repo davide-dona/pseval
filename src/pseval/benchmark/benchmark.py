@@ -169,7 +169,8 @@ def write(
     return Benchmark(directory)
 
 
-# TODO: why is this function here? The other splits are given out as properties
+# A free function, not a property: `Benchmark` exposes only the splits a model author may use, so
+# the test split stays out of the API they hold.
 def read_test_split(benchmark: Benchmark) -> log_lib.Log:
     """Read a benchmark's test split and its scored prefixes.
 

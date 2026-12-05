@@ -4,10 +4,8 @@ from collections.abc import Sequence
 from typing import Self
 
 import numpy as np
-import torch
 
 from pseval import ragged
-from pseval.metrics.functions import signature_kernel
 
 # Factor applied to every path, so an activity step has length 1/2. Scaling a path by `s` scales
 # signature level `m` by `s**m`, so it sets which levels dominate the kernel: at 1/2, swapping two
@@ -17,7 +15,6 @@ PATH_SCALE = 0.5
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
-# TODO: the class is only used inside SignatureKernel. Move it there and make it private.
 class Paths:
     """Suffixes embedded as paths, each distinct suffix embedded once.
 
@@ -34,17 +31,20 @@ class Paths:
 
 
 @dataclasses.dataclass(frozen=True)
-class SignatureKernel:
-    """Cosine-normalized signature kernel between suffixes, with the linear static kernel.
+class PathEmbedding:
+    """Embedding of suffixes as paths of their times and activity counts, for the signature
+    kernel.
 
     A suffix is embedded as a path through `PATH_SCALE * [tau, counts]`: `tau` accumulates
     `time_scale * log1p(minutes)` over its inter-event times, and `counts` holds the cumulative
     occurrences of each activity, one axis per vocabulary entry. Each event first advances `tau`,
     then steps its activity count. An activity path drops the waits: it is the counting path alone,
     with a zero time axis that the linear static kernel ignores, so both embeddings share solver
-    calls. The time scale is fitted on the train split. Kernels are
-    solved by pySigLib's polynomial solver on the device each call names, in float64, since the
-    kernel of a long suffix with itself exceeds the float32 range.
+    calls. The time scale is fitted on the train split.
+
+    Attributes:
+        time_scale: Factor on each `log1p` of an inter-event time in minutes.
+        alphabet: Number of activity axes, the vocabulary size.
     """
 
     time_scale: float
@@ -131,67 +131,6 @@ class SignatureKernel:
         points *= PATH_SCALE
         return Paths(points=points, offsets=point_offsets, index=index)
 
-    def grams(
-        self, embeddings: Sequence[Paths], groups: np.ndarray, *, device: torch.device
-    ) -> list[list[np.ndarray]]:
-        """Return the normalized kernel matrix of each group of suffixes under every embedding,
-        solved in one batch.
-
-        Pairs within a group are solved once per distinct pair of paths.
-
-        Args:
-            embeddings: The same `S` suffixes, each embedding them its own way, as `embed` and
-                `embed_activities` do.
-            groups: `[G + 1]` suffix where each group starts, then the past-the-end suffix.
-            device: The device the kernels are solved on.
-
-        Returns:
-            list[list[np.ndarray]]: For each embedding, one symmetric `[P, P]` float64 matrix per
-            group of `P` suffixes, with a unit diagonal.
-
-        Raises:
-            OverflowError: If a kernel exceeds the float64 range, which takes a path whose waits
-                last many years each.
-        """
-        # Every embedding's paths in one table, each embedding's after the previous one's.
-        path_counts = np.fromiter((len(e.offsets) - 1 for e in embeddings), np.int64)
-        path_bases = ragged.offsets(path_counts)[:-1]
-        left: list[np.ndarray] = []
-        right: list[np.ndarray] = []
-        layouts: list[tuple[np.ndarray, int]] = []
-        for embedding, base in zip(embeddings, path_bases, strict=True):
-            for start, stop in itertools.pairwise(groups.tolist()):
-                distinct, member_index = _first_occurrences(embedding.index[start:stop])
-                rows, columns = np.triu_indices(len(distinct))
-                left.append(base + distinct[rows])
-                right.append(base + distinct[columns])
-                layouts.append((member_index, len(distinct)))
-        values = signature_kernel.pair_kernels(
-            points=np.concatenate([embedding.points for embedding in embeddings]),
-            offsets=ragged.offsets(
-                np.concatenate([np.diff(embedding.offsets) for embedding in embeddings])
-            ),
-            left=np.concatenate([np.zeros(0, np.int64), *left]),
-            right=np.concatenate([np.zeros(0, np.int64), *right]),
-            device=device,
-        )
-        if not np.isfinite(values).all():
-            raise OverflowError('The signature kernel exceeds the float64 range')
-        grams = []
-        cursor = 0
-        for index, size in layouts:
-            rows, columns = np.triu_indices(size)
-            full = np.zeros((size, size))
-            full[rows, columns] = values[cursor : cursor + len(rows)]
-            full[columns, rows] = full[rows, columns]
-            cursor += len(rows)
-            norms = np.sqrt(np.diag(full))
-            normalized = full / np.outer(norms, norms)
-            np.fill_diagonal(normalized, 1.0)
-            grams.append(normalized[np.ix_(index, index)])
-        num_groups = len(groups) - 1
-        return [grams[i * num_groups : (i + 1) * num_groups] for i in range(len(embeddings))]
-
 
 def _distinct(offsets: np.ndarray, columns: Sequence[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
     """Find the distinct suffixes among runs of equal-length columns.
@@ -213,23 +152,6 @@ def _distinct(offsets: np.ndarray, columns: Sequence[np.ndarray]) -> tuple[np.nd
     # Distinct suffixes are numbered in order of first occurrence, so sorting keeps that order.
     _, first = np.unique(index, return_index=True)
     return first, index
-
-
-def _first_occurrences(members: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Number the distinct values of a group in order of first occurrence.
-
-    Args:
-        members: `[P]` the path of each member of the group.
-
-    Returns:
-        tuple[np.ndarray, np.ndarray]: `[D]` the group's distinct paths, in order of first
-        occurrence, and `[P]` the position of each member's path among them.
-    """
-    paths, first, inverse = np.unique(members, return_index=True, return_inverse=True)
-    order = np.argsort(first)
-    position = np.empty(len(order), np.int64)
-    position[order] = np.arange(len(order))
-    return paths[order], position[inverse]
 
 
 def _accumulate_counts(

@@ -10,7 +10,8 @@ import torch
 
 from pseval import ragged
 from pseval.log import log as log_lib
-from pseval.metrics import signature
+from pseval.metrics.signature import embedding as embedding_lib
+from pseval.metrics.signature import gram
 
 # Seeds the uniform that breaks PIT ties, together with the prefix.
 PIT_SEED = 42
@@ -81,7 +82,7 @@ class MetricInputs:
         pairings: Sequence[Pairing],
         *,
         declare_checker: declarray.Checker,
-        kernel: signature.SignatureKernel,
+        embedding: embedding_lib.PathEmbedding,
         alphabet: tuple[str, ...],
         device: torch.device,
     ) -> list[Self]:
@@ -90,8 +91,8 @@ class MetricInputs:
         Args:
             pairings: Prefixes, their samples, and their observed suffixes.
             declare_checker: Checks full conformance of each prefix completed by each suffix.
-            kernel: Signature kernel comparing the samples and observed suffix of each prefix,
-                jointly and by their activities alone.
+            embedding: Embeds the samples and observed suffix of each prefix as paths, jointly
+                and by their activities alone, for the signature kernel.
             alphabet: The activity name of each vocabulary code.
             device: The device the signature kernels are solved on.
 
@@ -106,10 +107,10 @@ class MetricInputs:
         codes = np.concatenate([pairing.codes for pairing in pairings])
         minutes = np.concatenate([pairing.inter_event_minutes for pairing in pairings])
         offsets = ragged.offsets(np.concatenate([pairing.lengths for pairing in pairings]))
-        signature_grams, activity_grams = kernel.grams(
+        signature_grams, activity_grams = gram.grams(
             embeddings=[
-                kernel.embed(codes=codes, minutes=minutes, offsets=offsets),
-                kernel.embed_activities(codes=codes, offsets=offsets),
+                embedding.embed(codes=codes, minutes=minutes, offsets=offsets),
+                embedding.embed_activities(codes=codes, offsets=offsets),
             ],
             groups=ragged.offsets([pairing.num_suffixes for pairing in pairings]),
             device=device,

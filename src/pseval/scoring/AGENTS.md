@@ -17,7 +17,7 @@ Scoring turns a generations file into a scores file and reduces the scores to th
 - Workers are spawned, not forked, so each opens its own CUDA context. `score` reads the test split once and sends its `Log.core()` to every worker, which scores one block per task. Rows are written in file order.
 - The file holds one row per test prefix:
     1. the `artifact.PREFIX_FIELDS` columns (`case_id`, `prefix_length`) and `suffix_length`;
-    2. one float64 column per `METRIC_NAMES` entry.
+    2. one float64 column per registered metric, in `metrics.metric_names()` order.
 
     Its `Provenance` names the model and the digests of the benchmark and the generations file.
 - Every mean weighs prefixes equally and sums with `math.fsum`, so row order never changes a reported number.

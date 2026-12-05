@@ -1,0 +1,15 @@
+from pseval.metrics import base as metrics_base
+from pseval.metrics import inputs as inputs_lib
+from pseval.metrics import scoring_rules
+
+
+class SignatureKernelScore(metrics_base.Metric):
+    """The fair kernel score of the samples under the signature kernel of activities and times."""
+
+    name = 'signature_kernel_score'
+    family = metrics_base.Family.JOINT
+    proper = True
+
+    def compute(self, inputs: inputs_lib.MetricInputs) -> float:
+        gram = inputs.signature_gram  # [K + 1, K + 1], the observed suffix last
+        return scoring_rules.kernel_score(gram[:-1, :-1], gram[:-1, -1])

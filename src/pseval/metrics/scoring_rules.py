@@ -4,44 +4,25 @@ import numpy as np
 def crps(samples: np.ndarray, observed: float) -> float:
     """Return the fair CRPS of scalar samples, `mean_i |x_i - y| - 1/2 mean_{i!=j} |x_i - x_j|`.
 
-    It is summed over the gaps between sorted samples with nonnegative weights, never as that
-    difference, which cancels catastrophically when a few samples are orders of magnitude larger
-    than the rest.
+    It equals the mean distance to the observation minus `crps_spread`.
 
     Args:
         samples: `[K]` at least two samples.
         observed: The observation, in the units of the samples.
     """
-    num_samples = len(samples)
-    ordered = np.sort(samples)  # [K]
-    lower, upper = ordered[:-1], ordered[1:]  # [K - 1]
-    below_observed = np.clip(np.minimum(upper, observed) - lower, 0.0, None)  # [K - 1]
-    above_observed = np.clip(upper - np.maximum(lower, observed), 0.0, None)  # [K - 1]
-    # Number of samples at or below each gap between consecutive sorted samples.
-    at_or_below = np.arange(1, num_samples, dtype=np.float64)  # [K - 1]
-    at_or_above = num_samples - at_or_below
-    between = (
-        at_or_below * (at_or_below - 1.0) * below_observed
-        + at_or_above * (at_or_above - 1.0) * above_observed
-    ).sum() / (num_samples * (num_samples - 1.0))
-    outside = max(ordered[0] - observed, 0.0) + max(observed - ordered[-1], 0.0)
-    return float(between + outside)
+    return float(np.abs(samples - observed).mean()) - crps_spread(samples)
 
 
 def crps_spread(samples: np.ndarray) -> float:
-    """Return the spread term of the CRPS, `1/2 mean_{i!=j} |x_i - x_j|`.
-
-    Like `crps`, it is summed over the gaps between sorted samples with nonnegative weights.
+    """Return the spread term of the fair CRPS, `1/2 mean_{i!=j} |x_i - x_j|`.
 
     Args:
         samples: `[K]` at least two samples.
     """
     num_samples = len(samples)
-    gaps = np.diff(np.sort(samples))  # [K - 1]
-    # Each gap separates the samples at or below it from those above it.
-    at_or_below = np.arange(1, num_samples, dtype=np.float64)  # [K - 1]
-    pair_sum = float((at_or_below * (num_samples - at_or_below) * gaps).sum())
-    return pair_sum / (num_samples * (num_samples - 1.0))
+    # The diagonal is zero, so the full sum is the sum over pairs i != j.
+    pair_sum = float(np.abs(samples[:, None] - samples[None, :]).sum())
+    return 0.5 * pair_sum / (num_samples * (num_samples - 1.0))
 
 
 def randomized_pit(samples: np.ndarray, observed: float, *, noise: float) -> float:

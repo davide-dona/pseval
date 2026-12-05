@@ -12,8 +12,10 @@ import torch
 
 from pseval import artifact
 from pseval.log import log as log_lib
-from pseval.metrics import catalog, signature, vocabulary
+from pseval.metrics import base as metrics_base
 from pseval.metrics import inputs as inputs_lib
+from pseval.metrics import vocabulary
+from pseval.metrics.signature import embedding as embedding_lib
 from pseval.model import forecast as forecast_lib
 
 
@@ -22,16 +24,16 @@ class Scorer:
     """The scoring state fitted on a benchmark's train split, and the scoring it drives.
 
     Attributes:
-        vocabulary: The train activities, which name the kernel axes, and `UNK`, which every
+        vocabulary: The train activities, which name the embedding's axes, and `UNK`, which every
             other activity is scored as.
         declare: The Declare model mined on train at the protocol's thresholds, on activity
             names, whose rules full conformance checks.
-        kernel: The signature kernel calibrated on train.
+        embedding: The path embedding of the signature kernel, calibrated on train.
     """
 
     vocabulary: vocabulary.Vocabulary
     declare: declarray.DeclareModel
-    kernel: signature.SignatureKernel
+    embedding: embedding_lib.PathEmbedding
 
     @classmethod
     def fit(
@@ -42,7 +44,7 @@ class Scorer:
         declare_min_confidence: float,
         declare_max_cardinality: int,
     ) -> Self:
-        """Read the vocabulary, mine the Declare model, and calibrate the signature kernel.
+        """Read the vocabulary, mine the Declare model, and calibrate the path embedding.
 
         Args:
             train: The train split.
@@ -68,21 +70,21 @@ class Scorer:
                 min_confidence=declare_min_confidence,
                 max_cardinality=declare_max_cardinality,
             ),
-            kernel=_fit_kernel(train, alphabet=len(train_vocabulary.names)),
+            embedding=_fit_embedding(train, alphabet=len(train_vocabulary.names)),
         )
 
     def save(self, *, path: pathlib.Path, declare: pathlib.Path) -> None:
         """Write the fitted scorer as a benchmark stores it.
 
         Args:
-            path: Destination of the vocabulary and the kernel's time scale.
+            path: Destination of the vocabulary and the embedding's time scale.
             declare: Destination of the Declare model, on activity names.
         """
         self.declare.save(declare)
-        # The kernel's alphabet is not stored: it is the vocabulary size, one axis per entry.
+        # The embedding's alphabet is not stored: it is the vocabulary size, one axis per entry.
         payload = {
             'vocabulary': list(self.vocabulary.names),
-            'signature_kernel': {'time_scale': self.kernel.time_scale},
+            'path_embedding': {'time_scale': self.embedding.time_scale},
         }
         path.write_text(json.dumps(payload, indent=4) + '\n')
 
@@ -91,7 +93,7 @@ class Scorer:
         """Read a fitted scorer written by `save`.
 
         Args:
-            path: The vocabulary and the kernel's time scale.
+            path: The vocabulary and the embedding's time scale.
             declare: The Declare model.
 
         Returns:
@@ -102,8 +104,8 @@ class Scorer:
         return cls(
             vocabulary=vocabulary.Vocabulary(names=names),
             declare=declarray.DeclareModel.load(declare),
-            kernel=signature.SignatureKernel(
-                time_scale=float(payload['signature_kernel']['time_scale']), alphabet=len(names)
+            embedding=embedding_lib.PathEmbedding(
+                time_scale=float(payload['path_embedding']['time_scale']), alphabet=len(names)
             ),
         )
 
@@ -133,13 +135,13 @@ class Scorer:
         Returns:
             pd.DataFrame: One scores row per forecast in input order: the `artifact.PREFIX_FIELDS`
             columns, the int64 `suffix_length` of the observed suffix, then one float64 column
-            per `METRIC_NAMES` entry.
+            per metric, in `base.metric_names()` order.
         """
         pairings = [self._pairing(log=log, forecast=forecast) for forecast in forecasts]
         batch = inputs_lib.MetricInputs.of_batch(
             pairings,
             declare_checker=self.declare_checker,
-            kernel=self.kernel,
+            embedding=self.embedding,
             alphabet=self.vocabulary.names,
             device=device,
         )
@@ -152,8 +154,8 @@ class Scorer:
             }
         )
         metrics = pd.DataFrame(
-            [catalog.score_prefix(inputs) for inputs in batch],
-            columns=list(catalog.METRIC_NAMES),
+            [metrics_base.compute(inputs) for inputs in batch],
+            columns=metrics_base.metric_names(),
             dtype=np.float64,
         )
         return pd.concat([keys, metrics], axis=1)
@@ -181,8 +183,8 @@ class Scorer:
         )
 
 
-def _fit_kernel(train: log_lib.Log, *, alphabet: int) -> signature.SignatureKernel:
-    """Calibrate the signature kernel on the longest suffix of every training case.
+def _fit_embedding(train: log_lib.Log, *, alphabet: int) -> embedding_lib.PathEmbedding:
+    """Calibrate the path embedding on the longest suffix of every training case.
 
     A case's longest suffix follows its first event, since every prefix holds at least one event,
     so its inter-event times are all measured from a real preceding event.
@@ -193,4 +195,4 @@ def _fit_kernel(train: log_lib.Log, *, alphabet: int) -> signature.SignatureKern
         )
         for case_id in train.case_ids()
     ]
-    return signature.SignatureKernel.fit(minutes, alphabet=alphabet)
+    return embedding_lib.PathEmbedding.fit(minutes, alphabet=alphabet)

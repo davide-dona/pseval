@@ -2,7 +2,7 @@ import pandas as pd
 import torch
 
 from pseval.benchmark import benchmark as benchmark_lib
-from pseval.metrics import catalog
+from pseval.metrics import base as metrics_base
 from pseval.model import protocol, sampling
 from pseval.scoring import summary as summary_lib
 
@@ -47,5 +47,5 @@ def validate(
         )
     ]
     return summary_lib.summarize(
-        frame=pd.concat(scored_batches, ignore_index=True), names=list(catalog.METRIC_NAMES)
+        frame=pd.concat(scored_batches, ignore_index=True), names=metrics_base.metric_names()
     )

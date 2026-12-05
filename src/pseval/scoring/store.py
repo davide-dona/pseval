@@ -7,7 +7,7 @@ import pyarrow as pa
 
 from pseval import artifact
 from pseval import provenance as provenance_lib
-from pseval.metrics import catalog
+from pseval.metrics import base as metrics_base
 from pseval.scoring import summary as summary_lib
 
 # The scores file: one row per test prefix, every metric a column.
@@ -15,7 +15,7 @@ SCHEMA = pa.schema(
     [
         *artifact.PREFIX_FIELDS,
         ('suffix_length', pa.int64()),
-        *((name, pa.float64()) for name in catalog.METRIC_NAMES),
+        *((name, pa.float64()) for name in metrics_base.metric_names()),
     ]
 )
 
@@ -69,7 +69,7 @@ class Scores:
 
     Attributes:
         frame: One row per test prefix: `case_id`, `prefix_length`, `suffix_length`, then every
-            `METRIC_NAMES` column.
+            metric column, in `base.metric_names()` order.
         provenance: Where the scores come from.
     """
 
@@ -94,4 +94,4 @@ class Scores:
 
     def summary(self) -> summary_lib.Summary:
         """Equal-weight means overall, by prefix length, and by true suffix length."""
-        return summary_lib.summarize(frame=self.frame, names=list(catalog.METRIC_NAMES))
+        return summary_lib.summarize(frame=self.frame, names=metrics_base.metric_names())
