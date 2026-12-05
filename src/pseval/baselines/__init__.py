@@ -1,4 +1,4 @@
-from pseval.baselines.backoff_matching import BackoffMatching
-from pseval.baselines.unconditional import Unconditional
+from pseval.baselines._backoff_matching import BackoffMatching
+from pseval.baselines._unconditional import Unconditional
 
 __all__ = ['BackoffMatching', 'Unconditional']

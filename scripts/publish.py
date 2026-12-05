@@ -2,8 +2,7 @@ import argparse
 import pathlib
 
 import pseval
-from pseval import preprocessing
-from pseval.benchmark import hub
+from pseval._benchmark import hub
 
 
 def main() -> None:
@@ -37,12 +36,12 @@ def main() -> None:
     recipe = pseval.Recipe.load(arguments.recipe)
     name = recipe.name
 
-    benchmark = preprocessing.build(
+    benchmark = pseval.Benchmark.build(
         recipe=recipe,
         log_path=arguments.log,
         directory=arguments.directory,
     )
-    hub.upload(name=name, directory=benchmark.directory)
+    hub.upload(name=name, directory=arguments.directory)
     print(f'Published {name}: digest {benchmark.digest}')
 
 

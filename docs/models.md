@@ -2,6 +2,8 @@
 
 A model is any object with a `sample` method that continues observed prefixes; it does not
 subclass anything. pseval calls only `sample`, and you train the model however you like.
+`pseval.SuffixModel` is the protocol that method satisfies, for type annotations and
+`isinstance` checks.
 
 ## What a model reads
 
@@ -23,7 +25,8 @@ A `Log` holds two tables:
 `case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return
 the two event columns every model uses as arrays in the same row order.
 
-`benchmark.generation_limits.max_suffix_length` is the most events one sample may hold. It is the longest case in
+`benchmark.generation_limits`, a `pseval.GenerationLimits`, says what a sample may hold. Its
+`max_suffix_length` is the most events one sample may hold. It is the longest case in
 the benchmark minus one, the longest suffix any case has, so a model that ends samples on its
 own rarely reaches it.
 
@@ -33,8 +36,8 @@ own rarely reaches it.
 def sample(self, prefixes: pseval.PrefixBatch, num_samples: int) -> list[pseval.Forecast]: ...
 ```
 
-`prefixes` holds a batch of observed prefixes. `prefixes.prefix_refs[i]` names prefix `i` (its
-case and length), `prefixes.cases.iloc[i]` is its case row, with the columns of `log.cases()`,
+`prefixes` holds a batch of observed prefixes. `prefixes.prefix_refs[i]` names prefix `i`, a
+`pseval.PrefixRef` holding its `case_id` and `length`, `prefixes.cases.iloc[i]` is its case row, with the columns of `log.cases()`,
 and `prefixes[i]` returns its events as a DataFrame with the columns of `log.events()`.
 
 The method returns one `pseval.Forecast` per prefix, in batch order, each holding exactly
@@ -62,9 +65,15 @@ without ending them.
 pseval scores against the activities of the train split. Any other activity, observed in test
 or sampled by a model, is scored as one unknown activity, `UNK`.
 
+`benchmark.vocabulary`, a `pseval.Vocabulary`, holds them: `vocabulary.names` lists the train
+activities, sorted, then `UNK`, and `vocabulary.encode(names)` maps an array of activity names to
+their positions in that list, any other name to the position of `UNK`. A model may use it as its
+own activity vocabulary, so it tells apart exactly the activities scoring does.
+
 ## Baselines
 
-`pseval.baselines` holds models to report beside your own. They are ordinary models: generate
+`pseval.baselines` holds models to report beside your own. They take the benchmark and read its
+train split. They are ordinary models: generate
 and score them exactly like yours.
 
 `Unconditional` ignores the prefix: each sample is the observed suffix of a train prefix drawn
@@ -81,8 +90,8 @@ learns little beyond the recent order of activities.
 ```python
 from pseval import baselines
 
-baseline = baselines.Unconditional(benchmark.train, seed=0)
-# or: baselines.BackoffMatching(benchmark.train, min_matches=10, seed=0)
+baseline = baselines.Unconditional(benchmark, seed=0)
+# or: baselines.BackoffMatching(benchmark, min_matches=10, seed=0)
 generations = pseval.generate(
     model=baseline,
     benchmark=benchmark,

@@ -20,7 +20,7 @@ the benchmark it was produced on, so two results are comparable only when their 
 
 ## Local benchmarks
 
-Open any benchmark directory on disk, such as one built with `pseval.preprocessing.build`:
+Open any benchmark directory on disk, such as one built with `pseval.Benchmark.build`:
 
 ```python
 benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')

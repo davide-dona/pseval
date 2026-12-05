@@ -50,6 +50,41 @@ Each step does one thing:
    model, run the same steps with one of `pseval.baselines` (see
    [Models](models.md#baselines)).
 
+`pseval.validate` and `scores.summary()` both return a `pseval.Summary`: `summary.overall` holds
+one mean per metric, indexed by metric name, and `summary.prefixes` the number of prefixes
+averaged. `scores.provenance`, a `pseval.Provenance`, names the model, the benchmark digest, and
+the digest of the generations file the scores came from.
+
+To look at the samples themselves, open the generations file with `pseval.GenerationsReader`.
+`read()` returns every `pseval.Forecast` at once; `read_block(index)` returns one block of them,
+for `index` below `num_blocks`, so a large file never sits in memory whole:
+
+```python
+with pseval.GenerationsReader('generations.parquet') as generations:
+    forecasts = generations.read_block(0)
+```
+
+## Group the metrics
+
+`pseval.metrics` names the metric columns, so you can pick or group them. Each metric belongs to
+a `Family`, such as `ACTIVITY` or `REMAINING_TIME`, and `proper=True` keeps only the proper
+scoring rules that rank models:
+
+```python
+import wandb
+from pseval import metrics
+
+summary = pseval.validate(model, benchmark)
+for family in metrics.Family:
+    wandb.log(
+        {
+            f'{family}/{name}': summary.overall[name]
+            for name in metrics.metric_names(families=[family])
+        }
+    )
+ranking = summary.overall[metrics.metric_names(proper=True)]
+```
+
 ## Next
 
 - [Models](models.md): what `sample` receives and must return.
