@@ -69,6 +69,7 @@ class Scorer:
                 events=pd.DataFrame(index=pd.RangeIndex(log.case_offsets()[-1])),
                 case_offsets=log.case_offsets(),
                 shortest_prefix_lengths=log.shortest_prefix_lengths(),
+                longest_prefix_lengths=log.longest_prefix_lengths(),
             ),
             codes=vocabulary.encode(log.activities()),
             inter_event_minutes=log.inter_event_minutes(),

@@ -22,12 +22,10 @@ recipe = pseval.Recipe(
         case_columns=(),
     ),
     protocol=pseval.Protocol(
-        validation_fraction=0.15,
+        validation_fraction=0.2,
         test_fraction=0.2,
-        split_seed=42,
         max_length_percentile=98.5,
-        max_duration_percentile=99.9,
-        min_observed_duration_percentile=95.0,
+        max_duration_percentile=95.0,
         declare_min_support=0.05,
         declare_min_confidence=1.0,
         declare_max_cardinality=2,
@@ -46,7 +44,8 @@ recipe = pseval.Recipe(
 
 The original log may not already hold a column named `case_id`, `activity`, `resource`,
 `timestamp`, `case_start`, or `inter_event_minutes` besides the four it renames. A case column may not be one
-of those four, nor be named `shortest_prefix_length` or `events`, which the split format adds.
+of those four, nor be named `shortest_prefix_length`, `longest_prefix_length`, or `events`, which the split
+format adds.
 
 These are the values of the pseval protocol, the one every published benchmark uses; any
 published recipe holds them too, as `pseval.Benchmark.from_hub(name).recipe.protocol`. Change a

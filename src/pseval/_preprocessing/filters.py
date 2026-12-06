@@ -24,13 +24,21 @@ def drop_outlier_cases(
     return log[log['case_id'].isin(kept.index[kept])]
 
 
-def drop_cases_starting_late(log: pd.DataFrame, *, min_observed_days: float) -> pd.DataFrame:
-    """Keep the cases starting at least `min_observed_days` before the last event of the log.
+def drop_cases_starting_late(log: pd.DataFrame, *, window_start: pd.Timestamp) -> pd.DataFrame:
+    """Keep the cases starting at or before `window_start`.
 
     A log is a snapshot: a case still running when it was extracted ends at its last recorded
-    event, which would then be scored as the true end of the trace. Selecting on start time
-    rather than on how a case ends keeps the selection independent of the scored suffixes.
+    event, which would then be scored as the true end of the trace. When `window_start` precedes
+    the last event of the log by the longest case duration kept, every case starting by then has
+    finished. Selecting on start time rather than on how a case ends keeps the selection
+    independent of the scored suffixes.
+
+    Args:
+        log: The log, one row per event.
+        window_start: The start of the end window, the latest start a kept case may have.
+
+    Returns:
+        The rows of the kept cases.
     """
-    cutoff = log['timestamp'].max() - pd.Timedelta(days=min_observed_days)
     starts = log.groupby('case_id')['timestamp'].min()
-    return log[log['case_id'].map(starts) <= cutoff]
+    return log[log['case_id'].map(starts) <= window_start]

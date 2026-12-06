@@ -43,13 +43,12 @@ class Protocol:
     select the Declare constraints mined on train.
 
     Attributes:
-        validation_fraction: Fraction of the kept cases moved from train to validation.
+        validation_fraction: Fraction of the train cases, the latest starting, moved to
+            validation.
         test_fraction: Fraction of the kept cases starting after the train and test separation.
-        split_seed: Seed choosing the validation cases.
         max_length_percentile: Case length, in events, above which a case is dropped.
-        max_duration_percentile: Case duration above which a case is dropped.
-        min_observed_duration_percentile: Case duration, after the two filters above, that a kept
-            case must start before the end of the log.
+        max_duration_percentile: Case duration above which a case is dropped. It is also how long
+            before the end of the log a kept case must start, and a scored test prefix end.
         declare_min_support: Least non-vacuous support of a kept constraint.
         declare_min_confidence: Least confidence of a kept constraint.
         declare_max_cardinality: Largest occurrence count of the cardinality templates.
@@ -57,10 +56,8 @@ class Protocol:
 
     validation_fraction: float
     test_fraction: float
-    split_seed: int
     max_length_percentile: float
     max_duration_percentile: float
-    min_observed_duration_percentile: float
     declare_min_support: float
     declare_min_confidence: float
     declare_max_cardinality: int
