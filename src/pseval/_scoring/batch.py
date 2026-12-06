@@ -9,8 +9,8 @@ import torch
 from pseval import _artifact as artifact
 from pseval import _ragged as ragged
 from pseval._benchmark import benchmark as benchmark_lib
-from pseval._benchmark.components import declare as declare_lib
-from pseval._benchmark.components import vocabulary as vocabulary_lib
+from pseval._benchmark.fitted import declare as declare_lib
+from pseval._benchmark.fitted import tokenizer as tokenizer_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval.metrics import _base as metrics_base
@@ -27,7 +27,7 @@ class Scorer:
     a sample holds them.
 
     Attributes:
-        vocabulary: The benchmark's vocabulary, which codes every activity.
+        tokenizer: The benchmark's tokenizer, which codes every activity.
         declare: The benchmark's Declare model, which full conformance checks. A process that
             receives it before its checker is built builds its own on first use.
         embedding: The path embedding of the signature kernels.
@@ -36,7 +36,7 @@ class Scorer:
         inter_event_minutes: `[events]` float64 minutes before each event of the split.
     """
 
-    vocabulary: vocabulary_lib.Vocabulary
+    tokenizer: tokenizer_lib.Tokenizer
     declare: declare_lib.DeclareModel
     embedding: embedding_lib.PathEmbedding
     log: log_lib.Log
@@ -48,20 +48,20 @@ class Scorer:
         """Build the scorer of a benchmark's split.
 
         Args:
-            benchmark: The benchmark whose components score.
+            benchmark: The benchmark whose fitted state scores.
             log: The split of `benchmark` the scored prefixes are taken from.
 
         Returns:
             Scorer: The scorer of prefixes of `log`.
         """
-        vocabulary = benchmark.vocabulary
+        tokenizer = benchmark.tokenizer
         return cls(
-            vocabulary=vocabulary,
+            tokenizer=tokenizer,
             declare=benchmark_lib.declare_model(benchmark),
             # One activity axis per vocabulary entry.
             embedding=embedding_lib.PathEmbedding(
-                time_scale=benchmark_lib.time_scale(benchmark).value,
-                alphabet=len(vocabulary.names),
+                time_scale=benchmark_lib.time_scale(benchmark),
+                alphabet=len(tokenizer.vocabulary),
             ),
             # The codes and minutes stand in for the events, so they are held only once.
             log=log_lib.Log(
@@ -71,7 +71,7 @@ class Scorer:
                 shortest_prefix_lengths=log.shortest_prefix_lengths(),
                 longest_prefix_lengths=log.longest_prefix_lengths(),
             ),
-            codes=vocabulary.encode(log.activities()),
+            codes=tokenizer.encode(log.activities()),
             inter_event_minutes=log.inter_event_minutes(),
         )
 
@@ -96,7 +96,7 @@ class Scorer:
         case_starts, suffix_starts, case_stops = self.log.prefix_rows(prefix_refs)
         # One lookup codes the samples of every forecast, then they are split per forecast.
         sample_codes = np.split(
-            self.vocabulary.encode(np.concatenate([forecast.activities for forecast in forecasts])),
+            self.tokenizer.encode(np.concatenate([forecast.activities for forecast in forecasts])),
             ragged.offsets([len(forecast.activities) for forecast in forecasts])[1:-1],
         )
         pairings = [
@@ -115,7 +115,7 @@ class Scorer:
             pairings,
             declare_checker=self.declare.checker,
             embedding=self.embedding,
-            alphabet=self.vocabulary.names,
+            alphabet=self.tokenizer.vocabulary,
             device=device,
         )
         keys = pd.DataFrame(

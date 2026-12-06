@@ -34,11 +34,11 @@ class BackoffMatching(protocol.SuffixModel):
         train = benchmark.train
         self._min_matches = min_matches
         self._rng = np.random.default_rng(seed)
-        self._vocabulary = benchmark.vocabulary
+        self._tokenizer = benchmark.tokenizer
         self._pool = suffix_pool.SuffixPool(train)
         # [events] The activity code of every train event, never `UNK`, which the vocabulary
         # keeps out of the train split.
-        self._codes = self._vocabulary.encode(self._pool.activities)
+        self._codes = self._tokenizer.encode(self._pool.activities)
         case_offsets = train.case_offsets()
         case = np.searchsorted(case_offsets, self._pool.starts, side='right') - 1
         # [N] How many events each train prefix holds
@@ -60,7 +60,7 @@ class BackoffMatching(protocol.SuffixModel):
             list[forecast_lib.Forecast]: One forecast per prefix, in batch order.
         """
         # An activity unseen in train is coded `UNK`, which no train event holds.
-        codes = self._vocabulary.encode(prefixes.events['activity'].to_numpy())
+        codes = self._tokenizer.encode(prefixes.events['activity'].to_numpy())
         matches = []
         for prefix_codes in np.split(codes, prefixes.prefix_offsets[1:-1]):
             context = tuple(prefix_codes.tolist())

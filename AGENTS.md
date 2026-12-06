@@ -57,7 +57,7 @@ Read the most specific guide before changing files in its scope.
 | --- | --- |
 | A log and its Parquet format: `Log`, `PrefixRef`, `PrefixBatch` | [`src/pseval/_log/AGENTS.md`](src/pseval/_log/AGENTS.md) |
 | The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/_model/AGENTS.md`](src/pseval/_model/AGENTS.md) |
-| Recipes, the benchmark directory and its components, building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_benchmark/AGENTS.md`](src/pseval/_benchmark/AGENTS.md) |
+| Recipes, the benchmark directory and its state fitted on train (metadata, tokenizer, Declare model), building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_benchmark/AGENTS.md`](src/pseval/_benchmark/AGENTS.md) |
 | Reading an original log, filtering, and splitting | [`src/pseval/_preprocessing/AGENTS.md`](src/pseval/_preprocessing/AGENTS.md) |
 | The flat arrays-with-offsets layout | `src/pseval/_ragged.py` |
 | Provenance and file digests | `src/pseval/_provenance.py` |
