@@ -2,14 +2,14 @@ import argparse
 import pathlib
 
 import pseval
-from pseval._benchmark import hub
+from pseval._task import hub
 
 
 def main() -> None:
-    """Build a published benchmark from its recipe file and original log, and publish it."""
+    """Build a published task from its recipe file and original log, and publish it."""
     parser = argparse.ArgumentParser(
         description=(
-            'Build a published benchmark from its recipe file and original log, and upload it '
+            'Build a published task from its recipe file and original log, and upload it '
             'to the Hugging Face Hub.'
         ),
     )
@@ -29,20 +29,20 @@ def main() -> None:
         '--directory',
         type=pathlib.Path,
         required=True,
-        help='The benchmark directory to create, which must not exist.',
+        help='The task directory to create, which must not exist.',
     )
     arguments = parser.parse_args()
 
     recipe = pseval.Recipe.load(arguments.recipe)
     name = recipe.name
 
-    benchmark = pseval.Benchmark.build(
+    task = pseval.Task.build(
         recipe=recipe,
         log_path=arguments.log,
         directory=arguments.directory,
     )
     hub.upload(name=name, directory=arguments.directory)
-    print(f'Published {name}: digest {benchmark.digest}')
+    print(f'Published {name}: digest {task.digest}')
 
 
 if __name__ == '__main__':

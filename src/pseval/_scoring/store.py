@@ -22,7 +22,7 @@ SCHEMA = pa.schema(
 
 
 class ScoresWriter(artifact.ArtifactWriter):
-    """A scores file, open for writing, its provenance naming the model, the benchmark, and the
+    """A scores file, open for writing, its provenance naming the model, the task, and the
     generations file that were scored.
 
     Used as a context manager, replacing the destination only once writing succeeds.
@@ -32,7 +32,7 @@ class ScoresWriter(artifact.ArtifactWriter):
         """
         Args:
             path: Destination file, replaced if it exists once writing succeeds.
-            provenance: The model, the benchmark, and the generations file that were scored.
+            provenance: The model, the task, and the generations file that were scored.
         """
         super().__init__(path=path, provenance=provenance, schema=SCHEMA)
 

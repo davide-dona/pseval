@@ -1,9 +1,9 @@
-# Custom benchmarks
+# Custom tasks
 
-You can build a benchmark from any event log stored as a CSV file, with the same protocol as the
-published ones. A build reads a **recipe**: the benchmark's name, a `Source` that says how to read
+You can build a task from any event log stored as a CSV file, with the same protocol as the
+published ones. A build reads a **recipe**: the task's name, a `Source` that says how to read
 the log, and a `Protocol` that says how to filter and split it. The resulting directory works
-with every pseval function exactly like a published benchmark.
+with every pseval function exactly like a published task.
 
 ## Write a recipe
 
@@ -47,22 +47,22 @@ The original log may not already hold a column named `case_id`, `activity`, `res
 of those four, nor be named `shortest_prefix_length`, `longest_prefix_length`, or `events`, which the split
 format adds.
 
-These are the values of the pseval protocol, the one every published benchmark uses; any
-published recipe holds them too, as `pseval.Benchmark.from_hub(name).recipe.protocol`. Change a
+These are the values of the pseval protocol, the one every published task uses; any
+published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a
 field only if you mean to evaluate under a different protocol; [Protocol](protocol.md) explains what
 each one controls.
 
 ## Build and open
 
 ```python
-benchmark = pseval.Benchmark.build(recipe, log_path='logs/mylog.csv', directory='benchmarks/mylog')
+task = pseval.Task.build(recipe, log_path='logs/mylog.csv', directory='tasks/mylog')
 ```
 
-`Benchmark.build` filters and splits the log, fits the vocabulary, Declare model, time scale, and
-`max_suffix_length` on train, and writes the directory. It refuses a directory that already exists. Later, open the benchmark with:
+`Task.build` filters and splits the log, fits the vocabulary, Declare model, time scale, and
+`max_suffix_length` on train, and writes the directory. It refuses a directory that already exists. Later, open the task with:
 
 ```python
-benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
+task = pseval.Task.from_directory('tasks/mylog')
 ```
 
 The directory stores the recipe as `recipe.json`, so it records exactly how it was made. To
@@ -72,6 +72,6 @@ every field: a recipe has no defaults, so a recipe file keeps its meaning across
 ## Reproducibility
 
 A build is deterministic. Building the same recipe from the same log with the same pseval
-version gives a benchmark with the same `benchmark.digest`, so you can check a benchmark by
+version gives a task with the same `task.digest`, so you can check a task by
 rebuilding it into another directory and comparing the two digests. The Parquet bytes depend on
 the pandas and pyarrow versions, so build in pseval's locked environment.

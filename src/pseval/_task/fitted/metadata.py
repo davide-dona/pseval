@@ -5,13 +5,13 @@ from typing import ClassVar, Self
 import numpy as np
 
 from pseval import _artifact as artifact
-from pseval._benchmark.fitted import vocabulary as vocabulary_lib
 from pseval._log import log as log_lib
+from pseval._task.fitted import vocabulary as vocabulary_lib
 
 
 @dataclasses.dataclass(frozen=True)
 class Metadata:
-    """The state of a benchmark fitted on its train split, apart from the Declare model.
+    """The state of a task fitted on its train split, apart from the Declare model.
 
     Attributes:
         vocabulary: The train activities and `UNK`, which every other activity is coded as.

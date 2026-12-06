@@ -4,8 +4,11 @@ pseval is the evaluation protocol for probabilistic suffix prediction: a model s
 observed process prefixes, and pseval scores them, owning everything that decides what a reported
 number means, from splits to metrics. Training and selection belong to the model author.
 
+A task is one event log's splits, recipe, and state fitted on train, `pseval.Task`. The pseval
+benchmark is the collection of published tasks. Use "benchmark" only for that collection.
+
 The repository is still under development, so any signature or public API can freely change.
-No need to add retrocompatibility, benchmarks will be regenerated from scratch once the protocol is stable.
+No need to add retrocompatibility, published tasks will be regenerated from scratch once the protocol is stable.
 
 ## Safety and Correctness
 
@@ -37,19 +40,19 @@ No need to add retrocompatibility, benchmarks will be regenerated from scratch o
 
 ## Paths
 
-- pseval names the files inside a benchmark directory and the layout of its Hub repository, and
+- pseval names the files inside a task directory and the layout of its Hub repository, and
   nothing else: the caller chooses every location. Never hardcode a root, a default output folder, or an environment variable.
 - Every destination path is a required argument with no default. The only location pseval does
-  not take as an argument is the Hugging Face cache, reached by `Benchmark.from_hub(name)`;
-  every local benchmark is opened or built through a required `directory`.
+  not take as an argument is the Hugging Face cache, reached by `Task.from_hub(name)`;
+  every local task is opened or built through a required `directory`.
 - A public function or method (see Public and Internal Code) takes `str | pathlib.Path` and
   converts it once at its top with `pathlib.Path(...)`. Internal functions take `pathlib.Path`
   only.
 - Name a path argument after what it points at: `path` for the one file a function reads or
-  writes, `directory` for one benchmark directory, and a specific noun such as `generations` or
+  writes, `directory` for one task directory, and a specific noun such as `generations` or
   `log_path` when a function takes several.
 
-## Task Routing
+## Guide Routing
 
 Read the most specific guide before changing files in its scope.
 
@@ -57,7 +60,7 @@ Read the most specific guide before changing files in its scope.
 | --- | --- |
 | A log and its Parquet format: `Log`, `PrefixRef`, `PrefixBatch` | [`src/pseval/_log/AGENTS.md`](src/pseval/_log/AGENTS.md) |
 | The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/_model/AGENTS.md`](src/pseval/_model/AGENTS.md) |
-| Recipes, the benchmark directory and its state fitted on train (metadata, vocabulary, Declare model), building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_benchmark/AGENTS.md`](src/pseval/_benchmark/AGENTS.md) |
+| Recipes, the task directory and its state fitted on train (metadata, vocabulary, Declare model), building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_task/AGENTS.md`](src/pseval/_task/AGENTS.md) |
 | Reading an original log, filtering, and splitting | [`src/pseval/_preprocessing/AGENTS.md`](src/pseval/_preprocessing/AGENTS.md) |
 | The flat arrays-with-offsets layout | `src/pseval/_ragged.py` |
 | Provenance and file digests | `src/pseval/_provenance.py` |
@@ -68,5 +71,5 @@ Read the most specific guide before changing files in its scope.
 | Scoring a batch of forecasts, the scores file, summaries, and validation | [`src/pseval/_scoring/AGENTS.md`](src/pseval/_scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
-change to the public API, the protocol, or the benchmark format updates its page in the same
+change to the public API, the protocol, or the task format updates its page in the same
 change; the docs explain usage and never restate the contracts of these guides.

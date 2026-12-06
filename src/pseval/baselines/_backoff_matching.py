@@ -1,9 +1,9 @@
 import numpy as np
 
-from pseval._benchmark import benchmark as benchmark_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval._model import protocol
+from pseval._task import task as task_lib
 from pseval.baselines import _suffix_pool as suffix_pool
 
 
@@ -17,12 +17,12 @@ class BackoffMatching(protocol.SuffixModel):
     in `Unconditional`.
     """
 
-    def __init__(self, benchmark: benchmark_lib.Benchmark, *, min_matches: int, seed: int) -> None:
+    def __init__(self, task: task_lib.Task, *, min_matches: int, seed: int) -> None:
         """Collect the suffix of every train prefix and the activities leading to it
-        in the train split of the benchmark.
+        in the train split of the task.
 
         Args:
-            benchmark: The benchmark whose train split the baseline copies.
+            task: The task whose train split the baseline copies.
             min_matches: The fewest train prefixes a context must match to be used, at least 1.
             seed: Seed of the generator every `sample` call draws from.
 
@@ -31,10 +31,10 @@ class BackoffMatching(protocol.SuffixModel):
         """
         if min_matches < 1:
             raise ValueError('A context needs at least one matching train prefix')
-        train = benchmark.train
+        train = task.train
         self._min_matches = min_matches
         self._rng = np.random.default_rng(seed)
-        self._vocabulary = benchmark.vocabulary
+        self._vocabulary = task.vocabulary
         self._pool = suffix_pool.SuffixPool(train)
         # [events] The activity code of every train event, never `UNK`, which the vocabulary
         # keeps out of the train split.

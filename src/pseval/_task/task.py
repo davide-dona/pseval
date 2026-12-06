@@ -3,18 +3,18 @@ import pathlib
 from typing import Self
 
 from pseval import _provenance as provenance_lib
-from pseval._benchmark import hub
-from pseval._benchmark import recipe as recipe_lib
-from pseval._benchmark import splits as splits_lib
-from pseval._benchmark.fitted import declare as declare_lib
-from pseval._benchmark.fitted import metadata as metadata_lib
-from pseval._benchmark.fitted import vocabulary as vocabulary_lib
 from pseval._log import log as log_lib
 from pseval._preprocessing import pipeline
+from pseval._task import hub
+from pseval._task import recipe as recipe_lib
+from pseval._task import splits as splits_lib
+from pseval._task.fitted import declare as declare_lib
+from pseval._task.fitted import metadata as metadata_lib
+from pseval._task.fitted import vocabulary as vocabulary_lib
 
 
 def files() -> tuple[str, ...]:
-    """The files of a benchmark directory, each named by the type that stores it. The benchmark
+    """The files of a task directory, each named by the type that stores it. The task
     digest covers exactly these."""
     return (
         *splits_lib.Split,
@@ -24,13 +24,13 @@ def files() -> tuple[str, ...]:
     )
 
 
-class Benchmark:
-    """One benchmark: its splits, its recipe, and the state fitted on its train split."""
+class Task:
+    """One task: its splits, its recipe, and the state fitted on its train split."""
 
     def __init__(self, directory: pathlib.Path) -> None:
         """
         Args:
-            directory: The benchmark directory, as `build` lays it out.
+            directory: The task directory, as `build` lays it out.
         """
         self._directory = directory
         self._recipe = recipe_lib.Recipe.load(directory / recipe_lib.Recipe.FILE)
@@ -48,18 +48,18 @@ class Benchmark:
         log_path: str | pathlib.Path,
         directory: str | pathlib.Path,
     ) -> Self:
-        """Build a benchmark directory from an original log.
+        """Build a task directory from an original log.
 
         Reads, filters, and splits the log, fits the metadata and the Declare model on the train
         split alone, and writes them all.
 
         Args:
-            recipe: The benchmark's name, how to read its log, and its protocol.
-            log_path: The original log the benchmark is built from, a CSV file.
-            directory: The benchmark directory to create, which `from_directory` opens.
+            recipe: The task's name, how to read its log, and its protocol.
+            log_path: The original log the task is built from, a CSV file.
+            directory: The task directory to create, which `from_directory` opens.
 
         Returns:
-            Benchmark: The benchmark just built.
+            Task: The task just built.
 
         Raises:
             FileExistsError: If `directory` exists.
@@ -88,40 +88,40 @@ class Benchmark:
 
     @classmethod
     def from_hub(cls, name: str) -> Self:
-        """Load a benchmark published on the Hugging Face Hub. If already downloaded,
+        """Load a task published on the Hugging Face Hub. If already downloaded,
         read it from the local cache.
 
         Args:
-            name: The benchmark's name, such as `'sepsis'`.
+            name: The task's name, such as `'sepsis'`.
 
         Returns:
-            Benchmark: The published benchmark.
+            Task: The published task.
 
         Raises:
-            ValueError: If the Hub holds no benchmark named `name`.
+            ValueError: If the Hub holds no task named `name`.
         """
-        return cls(hub.download_benchmark(name))
+        return cls(hub.download_task(name))
 
     @classmethod
     def from_directory(cls, directory: str | pathlib.Path) -> Self:
-        """Load a benchmark from a local directory.
+        """Load a task from a local directory.
 
         Args:
-            directory: The benchmark directory.
+            directory: The task directory.
 
         Returns:
-            Benchmark: The benchmark the directory holds.
+            Task: The task the directory holds.
         """
         return cls(pathlib.Path(directory))
 
     @property
     def recipe(self) -> recipe_lib.Recipe:
-        """The recipe the benchmark was built from."""
+        """The recipe the task was built from."""
         return self._recipe
 
     @property
     def digest(self) -> provenance_lib.Digest:
-        """The identity of the benchmark."""
+        """The identity of the task."""
         return self._digest
 
     @property
@@ -131,56 +131,56 @@ class Benchmark:
 
     @property
     def max_suffix_length(self) -> int:
-        """The maximum suffix length the benchmark's protocol allows."""
+        """The maximum suffix length the task's protocol allows."""
         return self._metadata.max_suffix_length
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
-        """The benchmark's train split."""
+        """The task's train split."""
         return splits_lib.read(self._directory, splits_lib.Split.TRAIN)
 
     @functools.cached_property
     def validation(self) -> log_lib.Log:
-        """The benchmark's validation split."""
+        """The task's validation split."""
         return splits_lib.read(self._directory, splits_lib.Split.VALIDATION)
 
 
 # Functions rather than properties, so users cannot reach them: they stay out of the public API.
 
 
-def declare_model(benchmark: Benchmark) -> declare_lib.DeclareModel:
-    """The Declare model of a benchmark.
+def declare_model(task: Task) -> declare_lib.DeclareModel:
+    """The Declare model of a task.
 
     Args:
-        benchmark: The benchmark.
+        task: The task.
 
     Returns:
         declare_lib.DeclareModel: The model mined on the train split.
     """
-    return benchmark._declare_model
+    return task._declare_model
 
 
-def time_scale(benchmark: Benchmark) -> float:
-    """The time scale of a benchmark's signature kernel path embedding.
+def time_scale(task: Task) -> float:
+    """The time scale of a task's signature kernel path embedding.
 
     Args:
-        benchmark: The benchmark.
+        task: The task.
 
     Returns:
         float: Factor on each `log1p` of an inter-event time in minutes, fitted on the train
         split.
     """
-    return benchmark._metadata.time_scale
+    return task._metadata.time_scale
 
 
-def read_test_split(benchmark: Benchmark) -> log_lib.Log:
-    """Read a benchmark's test split and its scored prefixes.
+def read_test_split(task: Task) -> log_lib.Log:
+    """Read a task's test split and its scored prefixes.
 
     Args:
-        benchmark: The benchmark.
+        task: The task.
 
     Returns:
         log_lib.Log: The test split, whose `prefix_refs` are the prefixes a model is asked about
         and scored on.
     """
-    return splits_lib.read(benchmark._directory, splits_lib.Split.TEST)
+    return splits_lib.read(task._directory, splits_lib.Split.TEST)

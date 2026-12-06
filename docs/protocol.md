@@ -1,6 +1,6 @@
 # Protocol
 
-The protocol turns an event log into a benchmark: it drops cases that would distort scores,
+The protocol turns an event log into a task: it drops cases that would distort scores,
 splits the rest into train, validation, and test, and decides which test prefixes are scored.
 Every constant it uses is a field of `pseval.Protocol`, and the values in parentheses below
 are the pseval protocol. The steps run in the order below, since each one changes which cases the next
@@ -62,7 +62,7 @@ prefixes of a split.
 
 ## What is fitted on train
 
-Everything a benchmark fits is fitted on the train split alone: the vocabulary, which codes the
+Everything a task fits is fitted on the train split alone: the vocabulary, which codes the
 train activities, a Declare model, the time scale of the signature kernel, and
 `max_suffix_length`, the longest train case minus one, since a prefix holds at least one event. A
 validation or test case may run longer than every train case, so its observed suffix may hold

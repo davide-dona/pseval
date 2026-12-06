@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 
-from pseval._benchmark import splits as splits_lib
 from pseval._log import log as log_lib
+from pseval._task import splits as splits_lib
 
 
 def sort_log(log: pd.DataFrame) -> pd.DataFrame:

@@ -13,7 +13,7 @@ from pseval._model import forecast as forecast_lib
 
 # The generations file: one row per test prefix; samples are nested as a list of structs, each
 # holding one suffix's activity names, float64 inter-event minutes, and truncation flag.
-# Observed suffixes are not stored: scoring reads them from the benchmark.
+# Observed suffixes are not stored: scoring reads them from the task.
 SCHEMA = pa.schema(
     [
         *artifact.PREFIX_FIELDS,
@@ -44,7 +44,7 @@ SCHEMA = pa.schema(
 
 class GenerationsWriter(artifact.ArtifactWriter):
     """A generations file, open for writing, one block per batch, its provenance naming the model
-    and the benchmark that produced the generations."""
+    and the task that produced the generations."""
 
     # The `pq.ParquetWriter` options of the generations file.
     _PARQUET_OPTIONS = {
@@ -60,7 +60,7 @@ class GenerationsWriter(artifact.ArtifactWriter):
         """
         Args:
             path: Destination file, replaced if it exists once writing succeeds.
-            provenance: The model and the benchmark that produced the generations.
+            provenance: The model and the task that produced the generations.
         """
         super().__init__(
             path=path, provenance=provenance, schema=SCHEMA, parquet_options=self._PARQUET_OPTIONS

@@ -7,7 +7,7 @@ subclass anything. pseval calls only `sample`, and you train the model however y
 
 ## What a model reads
 
-A model may learn from `benchmark.train` and select itself on `benchmark.validation`, both
+A model may learn from `task.train` and select itself on `task.validation`, both
 `pseval.Log` objects. The test split is never handed to a model whole: `pseval.generate` passes
 it only the prefixes it is asked about, never an event past a prefix's last.
 
@@ -25,7 +25,7 @@ A `Log` holds two tables:
 `case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return
 the two event columns every model uses as arrays in the same row order.
 
-`benchmark.max_suffix_length` is the most events one sample may hold. It is the longest train
+`task.max_suffix_length` is the most events one sample may hold. It is the longest train
 case minus one, the longest suffix any train case has, so a model that ends samples on its own
 rarely reaches it.
 
@@ -64,14 +64,14 @@ without ending them.
 pseval scores against the activities of the train split. Any other activity, observed in test
 or sampled by a model, is scored as one unknown activity, `UNK`.
 
-`benchmark.vocabulary`, a `pseval.Vocabulary`, codes them: `vocabulary.names` lists the train
+`task.vocabulary`, a `pseval.Vocabulary`, codes them: `vocabulary.names` lists the train
 activities, sorted, then `UNK`, and `vocabulary.encode(names)` maps an array of activity names to
 their positions in that list, any other name to the position of `UNK`. A model may code its
 activities with it, so it tells apart exactly the activities scoring does.
 
 ## Baselines
 
-`pseval.baselines` holds models to report beside your own. They take the benchmark and read its
+`pseval.baselines` holds models to report beside your own. They take the task and read its
 train split. They are ordinary models: generate
 and score them exactly like yours.
 
@@ -89,13 +89,13 @@ learns little beyond the recent order of activities.
 ```python
 from pseval import baselines
 
-baseline = baselines.Unconditional(benchmark, seed=0)
-# or: baselines.BackoffMatching(benchmark, min_matches=10, seed=0)
+baseline = baselines.Unconditional(task, seed=0)
+# or: baselines.BackoffMatching(task, min_matches=10, seed=0)
 generations = pseval.generate(
     model=baseline,
-    benchmark=benchmark,
+    task=task,
     path='unconditional_generations.parquet',
     model_name='unconditional',
 )
-pseval.score(generations, benchmark, path='unconditional_scores.parquet')
+pseval.score(generations, task, path='unconditional_scores.parquet')
 ```

@@ -6,8 +6,8 @@ from typing import ClassVar, Self
 import declarray
 import numpy as np
 
-from pseval._benchmark import recipe as recipe_lib
 from pseval._log import log as log_lib
+from pseval._task import recipe as recipe_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)

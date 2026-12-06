@@ -1,16 +1,16 @@
 import pandas as pd
 import torch
 
-from pseval._benchmark import benchmark as benchmark_lib
 from pseval._model import protocol, sampling
 from pseval._scoring import batch as batch_lib
 from pseval._scoring import summary as summary_lib
+from pseval._task import task as task_lib
 from pseval.metrics import _base as metrics_base
 
 
 def validate(
     model: protocol.SuffixModel,
-    benchmark: benchmark_lib.Benchmark,
+    task: task_lib.Task,
     *,
     num_samples: int = 32,
     batch_size: int = 256,
@@ -20,7 +20,7 @@ def validate(
 
     Args:
         model: The model to score, its `sample` called on validation prefixes only.
-        benchmark: The benchmark whose validation split to read.
+        task: The task whose validation split to read.
         num_samples: Samples per prefix, at least two.
         batch_size: Prefixes per `sample` call.
         device: The device the signature kernels are solved on.
@@ -31,12 +31,12 @@ def validate(
 
     Raises:
         ValueError: If `num_samples` is below two, or if the model returns a forecast for another
-            prefix, with another sample count, or with a sample longer than the benchmark's
+            prefix, with another sample count, or with a sample longer than the task's
             `max_suffix_length`.
     """
     device = torch.device(device)
-    log = benchmark.validation
-    scorer = batch_lib.Scorer.of(benchmark=benchmark, log=log)
+    log = task.validation
+    scorer = batch_lib.Scorer.of(task=task, log=log)
     # Score batch by batch, so only one batch of samples is held in memory
     frames = [
         scorer.score(batch, device=device)
@@ -44,7 +44,7 @@ def validate(
             model=model,
             log=log,
             num_samples=num_samples,
-            max_suffix_length=benchmark.max_suffix_length,
+            max_suffix_length=task.max_suffix_length,
             batch_size=batch_size,
         )
     ]

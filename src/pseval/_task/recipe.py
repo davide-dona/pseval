@@ -4,8 +4,8 @@ from typing import ClassVar, NewType, Self
 
 from pseval import _artifact as artifact
 
-# The name of a benchmark, which `Benchmark.from_hub` looks it up by.
-BenchmarkName = NewType('BenchmarkName', str)
+# The name of a task, which `Task.from_hub` looks it up by.
+TaskName = NewType('TaskName', str)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -36,7 +36,7 @@ class Source:
 
 @dataclasses.dataclass(frozen=True)
 class Protocol:
-    """The constants that turn a log into a benchmark. The pseval protocol is the one every
+    """The constants that turn a log into a task. The pseval protocol is the one every
     published recipe and `recipes/example.json` hold.
 
     Every percentile is over the cases of the log as read, unless noted. The `declare_` constants
@@ -65,17 +65,17 @@ class Protocol:
 
 @dataclasses.dataclass(frozen=True)
 class Recipe:
-    """Everything a benchmark is built from: its name, the log it reads, and the protocol.
+    """Everything a task is built from: its name, the log it reads, and the protocol.
 
     Attributes:
-        name: The benchmark's name.
+        name: The task's name.
         source: How to read the original log.
         protocol: The filters, split, and Declare constants applied to it.
     """
 
     FILE: ClassVar[str] = 'recipe.json'
 
-    name: BenchmarkName
+    name: TaskName
     source: Source
     protocol: Protocol
 
@@ -107,7 +107,7 @@ class Recipe:
         return cls(
             **payload
             | {
-                'name': BenchmarkName(payload['name']),
+                'name': TaskName(payload['name']),
                 'source': Source(
                     **source
                     | {

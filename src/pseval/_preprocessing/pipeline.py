@@ -3,11 +3,11 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from pseval._benchmark import recipe as recipe_lib
-from pseval._benchmark import splits as splits_lib
 from pseval._log import store as log_store
 from pseval._preprocessing import filters
 from pseval._preprocessing import split as split_lib
+from pseval._task import recipe as recipe_lib
+from pseval._task import splits as splits_lib
 
 
 def read_original(source: recipe_lib.Source, path: pathlib.Path) -> pd.DataFrame:

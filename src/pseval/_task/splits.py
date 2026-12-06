@@ -7,7 +7,7 @@ from pseval._log import store as log_store
 
 
 class Split(enum.StrEnum):
-    """The three splits of a benchmark, each valued by its file name."""
+    """The three splits of a task, each valued by its file name."""
 
     TRAIN = 'train.parquet'
     VALIDATION = 'validation.parquet'
@@ -16,7 +16,7 @@ class Split(enum.StrEnum):
 
 @dataclasses.dataclass(frozen=True)
 class Splits:
-    """The three splits of a benchmark, every split some whole cases with their shortest and
+    """The three splits of a task, every split some whole cases with their shortest and
     longest scored prefix lengths.
 
     Attributes:
@@ -30,10 +30,10 @@ class Splits:
     test: log_lib.Log
 
     def save(self, directory: pathlib.Path) -> None:
-        """Write each split into a benchmark directory, under its `Split` file name.
+        """Write each split into a task directory, under its `Split` file name.
 
         Args:
-            directory: The benchmark directory.
+            directory: The task directory.
         """
         logs = {Split.TRAIN: self.train, Split.VALIDATION: self.validation, Split.TEST: self.test}
         for split, log in logs.items():
@@ -41,10 +41,10 @@ class Splits:
 
 
 def read(directory: pathlib.Path, split: Split) -> log_lib.Log:
-    """Read one split of a benchmark directory.
+    """Read one split of a task directory.
 
     Args:
-        directory: The benchmark directory.
+        directory: The task directory.
         split: The split to read.
 
     Returns:

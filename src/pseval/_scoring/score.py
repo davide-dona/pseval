@@ -9,10 +9,10 @@ import torch
 import tqdm
 
 from pseval import _provenance as provenance_lib
-from pseval._benchmark import benchmark as benchmark_lib
 from pseval._generation import store as generation_store
 from pseval._scoring import batch as batch_lib
 from pseval._scoring import store as scoring_store
+from pseval._task import task as task_lib
 
 # The most scoring processes started when none are asked for. On a CUDA device, each opens its own
 # CUDA context there and gets an equal share of its memory.
@@ -51,7 +51,7 @@ def _score_block(index: int) -> pd.DataFrame:
 
 def score(
     generations: str | pathlib.Path,
-    benchmark: benchmark_lib.Benchmark,
+    task: task_lib.Task,
     path: str | pathlib.Path,
     *,
     workers: int | None = None,
@@ -59,14 +59,14 @@ def score(
 ) -> pathlib.Path:
     """Score a generations file and write the scores file.
 
-    The file must be one `pseval.generate` wrote on this benchmark, whose forecasts it checked, so
-    they are trusted here. Observed suffixes are read from the benchmark. Each block is scored in a
+    The file must be one `pseval.generate` wrote on this task, whose forecasts it checked, so
+    they are trusted here. Observed suffixes are read from the task. Each block is scored in a
     worker process; the scores file holds one row per prefix in file order, with every
-    metric, and a provenance naming the model, the benchmark, and the generations file.
+    metric, and a provenance naming the model, the task, and the generations file.
 
     Args:
         generations: The generations file, from `pseval.generate`.
-        benchmark: The benchmark it was generated on.
+        task: The task it was generated on.
         path: Destination file. An existing file is replaced only once scoring succeeds.
         workers: Scoring processes, one per CPU up to 8 when None.
         device: The device the signature kernels are solved on.
@@ -75,22 +75,22 @@ def score(
         pathlib.Path: `path`.
 
     Raises:
-        ValueError: If the generations come from another benchmark. Any earlier file at `path` is
+        ValueError: If the generations come from another task. Any earlier file at `path` is
             left as it was.
     """
     generations, path = pathlib.Path(generations), pathlib.Path(path)
     device = torch.device(device)
     with generation_store.GenerationsReader(generations) as file:
-        file.provenance.require_benchmark_digest(benchmark.digest)
+        file.provenance.require_task_digest(task.digest)
         model = file.provenance.model
         num_blocks, num_prefixes = file.num_blocks, file.num_prefixes
     provenance = provenance_lib.Provenance(
         model=model,
-        benchmark=benchmark.digest,
+        task=task.digest,
         generations=provenance_lib.digest(generations),
     )
     processes = workers if workers is not None else min(os.cpu_count() or 1, MAX_DEFAULT_WORKERS)
-    scorer = batch_lib.Scorer.of(benchmark=benchmark, log=benchmark_lib.read_test_split(benchmark))
+    scorer = batch_lib.Scorer.of(task=task, log=task_lib.read_test_split(task))
     frames = []
     with (
         tqdm.tqdm(total=num_prefixes, desc='Scoring', unit='prefix') as progress,

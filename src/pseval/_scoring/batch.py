@@ -8,11 +8,11 @@ import torch
 
 from pseval import _artifact as artifact
 from pseval import _ragged as ragged
-from pseval._benchmark import benchmark as benchmark_lib
-from pseval._benchmark.fitted import declare as declare_lib
-from pseval._benchmark.fitted import vocabulary as vocabulary_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
+from pseval._task import task as task_lib
+from pseval._task.fitted import declare as declare_lib
+from pseval._task.fitted import vocabulary as vocabulary_lib
 from pseval.metrics import _base as metrics_base
 from pseval.metrics import _inputs as inputs_lib
 from pseval.metrics._signature import embedding as embedding_lib
@@ -27,8 +27,8 @@ class Scorer:
     a sample holds them.
 
     Attributes:
-        vocabulary: The benchmark's vocabulary, which codes every activity.
-        declare: The benchmark's Declare model, which full conformance checks. A process that
+        vocabulary: The task's vocabulary, which codes every activity.
+        declare: The task's Declare model, which full conformance checks. A process that
             receives it before its checker is built builds its own on first use.
         embedding: The path embedding of the signature kernels.
         log: The split the prefixes are taken from, reduced to its cases and their offsets.
@@ -44,23 +44,23 @@ class Scorer:
     inter_event_minutes: np.ndarray
 
     @classmethod
-    def of(cls, benchmark: benchmark_lib.Benchmark, log: log_lib.Log) -> Self:
-        """Build the scorer of a benchmark's split.
+    def of(cls, task: task_lib.Task, log: log_lib.Log) -> Self:
+        """Build the scorer of a task's split.
 
         Args:
-            benchmark: The benchmark whose fitted state scores.
-            log: The split of `benchmark` the scored prefixes are taken from.
+            task: The task whose fitted state scores.
+            log: The split of `task` the scored prefixes are taken from.
 
         Returns:
             Scorer: The scorer of prefixes of `log`.
         """
-        vocabulary = benchmark.vocabulary
+        vocabulary = task.vocabulary
         return cls(
             vocabulary=vocabulary,
-            declare=benchmark_lib.declare_model(benchmark),
+            declare=task_lib.declare_model(task),
             # One activity axis per vocabulary entry.
             embedding=embedding_lib.PathEmbedding(
-                time_scale=benchmark_lib.time_scale(benchmark),
+                time_scale=task_lib.time_scale(task),
                 alphabet=len(vocabulary.names),
             ),
             # The codes and minutes stand in for the events, so they are held only once.

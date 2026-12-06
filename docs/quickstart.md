@@ -1,7 +1,7 @@
 # Quickstart
 
 pseval evaluates a model that samples possible continuations of a running process case. You
-train the model on a benchmark's train and validation splits; pseval then asks it for samples on
+train the model on a task's train and validation splits; pseval then asks it for samples on
 every scored test prefix and scores them. This page walks through that workflow once, end to end.
 
 ## Install
@@ -15,25 +15,25 @@ Scoring computes a signature kernel on a CUDA device by default. `validate` and 
 
 ## Evaluate a model
 
-The workflow is the same for a published benchmark and for one you built yourself; only the line
-that opens the benchmark differs.
+The workflow is the same for a task of the pseval benchmark and for one you built yourself; only the line
+that opens the task differs.
 
 ```python
 import pseval
 
-benchmark = pseval.Benchmark.from_hub('sepsis')
-# or, for a benchmark you built: pseval.Benchmark.from_directory('benchmarks/mylog')
+task = pseval.Task.from_hub('sepsis')
+# or, for a task you built: pseval.Task.from_directory('tasks/mylog')
 
-model = train(benchmark.train, benchmark.validation)  # yours
-print(pseval.validate(model, benchmark).overall['signature_kernel_score'])
+model = train(task.train, task.validation)  # yours
+print(pseval.validate(model, task).overall['signature_kernel_score'])
 
 generations = pseval.generate(
     model=model,
-    benchmark=benchmark,
+    task=task,
     path='generations.parquet',
     model_name='mine',
 )
-scores = pseval.Scores.read(pseval.score(generations, benchmark, path='scores.parquet'))
+scores = pseval.Scores.read(pseval.score(generations, task, path='scores.parquet'))
 print(scores.summary().overall)
 ```
 
@@ -52,7 +52,7 @@ Each step does one thing:
 
 `pseval.validate` and `scores.summary()` both return a `pseval.Summary`: `summary.overall` holds
 one mean per metric, indexed by metric name, and `summary.prefixes` the number of prefixes
-averaged. `scores.provenance`, a `pseval.Provenance`, names the model, the benchmark digest, and
+averaged. `scores.provenance`, a `pseval.Provenance`, names the model, the task digest, and
 the digest of the generations file the scores came from.
 
 To look at the samples themselves, open the generations file with `pseval.GenerationsReader`.
@@ -74,7 +74,7 @@ scoring rules that rank models:
 import wandb
 from pseval import metrics
 
-summary = pseval.validate(model, benchmark)
+summary = pseval.validate(model, task)
 for family in metrics.Family:
     wandb.log(
         {
@@ -88,6 +88,6 @@ ranking = summary.overall[metrics.metric_names(proper=True)]
 ## Next
 
 - [Models](models.md): what `sample` receives and must return.
-- [Benchmarks](benchmarks.md): the published benchmarks and what a benchmark holds.
-- [Custom benchmarks](custom-benchmarks.md): building a benchmark from your own log.
+- [Tasks](tasks.md): the tasks of the pseval benchmark and what a task holds.
+- [Custom tasks](custom-tasks.md): building a task from your own log.
 - [Protocol](protocol.md): how a log becomes train, validation, and test.
