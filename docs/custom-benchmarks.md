@@ -58,8 +58,8 @@ each one controls.
 benchmark = pseval.Benchmark.build(recipe, log_path='logs/mylog.csv', directory='benchmarks/mylog')
 ```
 
-`Benchmark.build` filters and splits the log, fits the vocabulary, Declare model, and time scale on train, reads the generation limits off the splits, and writes the directory. It
-refuses a directory that already exists. Later, open the benchmark with:
+`Benchmark.build` filters and splits the log, fits the tokenizer, Declare model, time scale, and
+`max_suffix_length` on train, and writes the directory. It refuses a directory that already exists. Later, open the benchmark with:
 
 ```python
 benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')

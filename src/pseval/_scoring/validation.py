@@ -44,7 +44,7 @@ def validate(
             model=model,
             log=log,
             num_samples=num_samples,
-            max_suffix_length=benchmark.generation_limits.max_suffix_length,
+            max_suffix_length=benchmark.max_suffix_length,
             batch_size=batch_size,
         )
     ]

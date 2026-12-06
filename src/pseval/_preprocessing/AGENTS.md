@@ -1,6 +1,6 @@
 # Preprocessing Guide
 
-Preprocessing reads, filters, and splits an original log into the three splits of a benchmark. It is internal: `Benchmark.build` drives it, then fits and writes every component.
+Preprocessing reads, filters, and splits an original log into the three splits of a benchmark. It is internal: `Benchmark.build` drives it, then fits the state of the train split and writes it.
 
 ## Layout
 
@@ -17,11 +17,11 @@ Preprocessing reads, filters, and splits an original log into the three splits o
 - After the split, timestamps survive only as each case's `case_start`: an event's time is its inter-event minutes.
 - `split_log` fixes the order: the outlier filters on the log as read, then the late-start filter, then sorting, inter-event minutes, and the split. Reordering them changes which cases survive.
 - One duration W, the `max_duration_percentile` of durations in the log as read, is both the outlier cut and the end window width, as Weytjens and De Weerdt (2021) require: the window must be at least the longest kept case, so every case starting before it is seen finishing. The window ends at the last event the outlier filter leaves.
-- The case length cutoff is a filter only, not the sample length cap: `GenerationLimits.fit` derives the cap from the splits.
+- The case length cutoff is a filter only, not the sample length cap: `Metadata.fit` derives the cap from the train split.
 - The split is out of time. Cases are ranked by start, ties broken by case id, and the separation is the start at the `1 - test_fraction` quantile:
     1. train keeps the cases finished before the separation;
     2. test keeps the cases still running at it, and scores them from their first prefix reaching past it, so every scored prefix ends after all of train;
     3. test scores no prefix ending inside the end window, where only the cases short enough to finish still run.
 - Validation is the latest-starting `validation_fraction` of the train cases, the paper's own validation. It is biased toward short remaining times near the separation, since a long case starting just before it is not finished. Debiasing it would need a gap of W before the separation, which leaves BPIC 2019 almost no train, so the bias is documented instead.
-- Preprocessing fits nothing: `Benchmark.build` fits every component.
+- Preprocessing fits nothing: `Benchmark.build` fits the state of the train split.
 - A build is deterministic: stable sorts, ties broken by case id, and canonical outputs. To check a benchmark, rebuild it from its `recipe.json` in the locked environment and compare the digests.

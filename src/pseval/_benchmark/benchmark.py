@@ -6,21 +6,11 @@ from pseval import _provenance as provenance_lib
 from pseval._benchmark import hub
 from pseval._benchmark import recipe as recipe_lib
 from pseval._benchmark import splits as splits_lib
-from pseval._benchmark.components import base as components_base
-from pseval._benchmark.components import declare as declare_lib
-from pseval._benchmark.components import generation_limits as generation_limits_lib
-from pseval._benchmark.components import time_scale as time_scale_lib
-from pseval._benchmark.components import vocabulary as vocabulary_lib
+from pseval._benchmark.fitted import declare as declare_lib
+from pseval._benchmark.fitted import metadata as metadata_lib
+from pseval._benchmark.fitted import tokenizer as tokenizer_lib
 from pseval._log import log as log_lib
 from pseval._preprocessing import pipeline
-
-# Every component of a benchmark, each stored in its own file.
-_COMPONENTS: tuple[type[components_base.Component], ...] = (
-    vocabulary_lib.Vocabulary,
-    declare_lib.DeclareModel,
-    time_scale_lib.TimeScale,
-    generation_limits_lib.GenerationLimits,
-)
 
 
 def files() -> tuple[str, ...]:
@@ -29,12 +19,13 @@ def files() -> tuple[str, ...]:
     return (
         *splits_lib.Split,
         recipe_lib.Recipe.FILE,
-        *(component.FILE for component in _COMPONENTS),
+        metadata_lib.Metadata.FILE,
+        declare_lib.DeclareModel.FILE,
     )
 
 
 class Benchmark:
-    """One benchmark: its splits, its recipe, and every component fitted on them."""
+    """One benchmark: its splits, its recipe, and the state fitted on its train split."""
 
     def __init__(self, directory: pathlib.Path) -> None:
         """
@@ -43,15 +34,9 @@ class Benchmark:
         """
         self._directory = directory
         self._recipe = recipe_lib.Recipe.load(directory / recipe_lib.Recipe.FILE)
-        self._vocabulary = vocabulary_lib.Vocabulary.load(
-            directory / vocabulary_lib.Vocabulary.FILE
-        )
+        self._metadata = metadata_lib.Metadata.load(directory / metadata_lib.Metadata.FILE)
         self._declare_model = declare_lib.DeclareModel.load(
             directory / declare_lib.DeclareModel.FILE
-        )
-        self._time_scale = time_scale_lib.TimeScale.load(directory / time_scale_lib.TimeScale.FILE)
-        self._generation_limits = generation_limits_lib.GenerationLimits.load(
-            directory / generation_limits_lib.GenerationLimits.FILE
         )
         self._digest = provenance_lib.digest_files(directory / file for file in files())
 
@@ -65,8 +50,8 @@ class Benchmark:
     ) -> Self:
         """Build a benchmark directory from an original log.
 
-        Reads, filters, and splits the log, fits every component on the splits, and writes them
-        all. Every component but the generation limits is fitted on train alone.
+        Reads, filters, and splits the log, fits the metadata and the Declare model on the train
+        split alone, and writes them all.
 
         Args:
             recipe: The benchmark's name, how to read its log, and its protocol.
@@ -89,17 +74,13 @@ class Benchmark:
             max_length=pipeline.length_cutoff(protocol=recipe.protocol, log=log),
             case_columns=recipe.source.case_columns,
         )
-        fitted = (
-            vocabulary_lib.Vocabulary.fit(train=splits.train, protocol=recipe.protocol),
-            declare_lib.DeclareModel.fit(train=splits.train, protocol=recipe.protocol),
-            time_scale_lib.TimeScale.fit(train=splits.train, protocol=recipe.protocol),
-            generation_limits_lib.GenerationLimits.from_splits(splits),
-        )
+        metadata = metadata_lib.Metadata.fit(splits.train)
+        declare_model = declare_lib.DeclareModel.fit(train=splits.train, protocol=recipe.protocol)
         directory.mkdir(parents=True)
         splits.save(directory)
         recipe.save(directory / recipe_lib.Recipe.FILE)
-        for component in fitted:
-            component.save(directory / component.FILE)
+        metadata.save(directory / metadata_lib.Metadata.FILE)
+        declare_model.save(directory / declare_lib.DeclareModel.FILE)
         return cls(directory)
 
     @classmethod
@@ -141,14 +122,14 @@ class Benchmark:
         return self._digest
 
     @property
-    def vocabulary(self) -> vocabulary_lib.Vocabulary:
-        """The train activities and `UNK`, which every other activity is scored as."""
-        return self._vocabulary
+    def tokenizer(self) -> tokenizer_lib.Tokenizer:
+        """Codes activity names by the train activities, every other one as `UNK`."""
+        return self._metadata.tokenizer
 
     @property
-    def generation_limits(self) -> generation_limits_lib.GenerationLimits:
-        """What a sampled suffix may hold, such as `max_suffix_length`."""
-        return self._generation_limits
+    def max_suffix_length(self) -> int:
+        """The most events a sample may hold: the longest suffix a train case has."""
+        return self._metadata.max_suffix_length
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
@@ -160,7 +141,7 @@ class Benchmark:
 
 
 # The free functions below read what `Benchmark` keeps out of the API a model author holds: the
-# components only scoring reads, and the test split.
+# state only scoring reads, and the test split.
 
 
 def declare_model(benchmark: Benchmark) -> declare_lib.DeclareModel:
@@ -175,16 +156,17 @@ def declare_model(benchmark: Benchmark) -> declare_lib.DeclareModel:
     return benchmark._declare_model
 
 
-def time_scale(benchmark: Benchmark) -> time_scale_lib.TimeScale:
+def time_scale(benchmark: Benchmark) -> float:
     """The time scale of a benchmark's signature kernel path embedding.
 
     Args:
         benchmark: The benchmark.
 
     Returns:
-        time_scale_lib.TimeScale: The time scale fitted on the train split.
+        float: Factor on each `log1p` of an inter-event time in minutes, fitted on the train
+        split.
     """
-    return benchmark._time_scale
+    return benchmark._metadata.time_scale
 
 
 def read_test_split(benchmark: Benchmark) -> log_lib.Log:

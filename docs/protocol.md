@@ -15,9 +15,7 @@ Monitoring](https://arxiv.org/abs/2107.01905) (2021), and both rest on one durat
 read.
 
 1. **Outliers.** A case running longer than W is dropped, and so is a case holding more events
-   than the `max_length_percentile` (98.5) percentile of case lengths in the log as read. The
-   benchmark's `generation_limits.max_suffix_length` is the longest case kept, minus one, since
-   a prefix holds at least one event.
+   than the `max_length_percentile` (98.5) percentile of case lengths in the log as read.
 2. **Late starts.** A log is a snapshot, so a case still running when it was extracted ends at
    its last recorded event, which would be scored as the true end. The **end window** is the
    last W of the log, ending at the last event the outlier filter leaves. A case starting inside
@@ -64,9 +62,11 @@ prefixes of a split.
 
 ## What is fitted on train
 
-Three components are fitted on the train split alone: the activity vocabulary, a Declare model,
-and the time scale of the signature kernel. The generation limits are the only state read off every
-split, and they hold one integer, `max_suffix_length`.
+Everything a benchmark fits is fitted on the train split alone: the tokenizer, which codes the
+train activities, a Declare model, the time scale of the signature kernel, and
+`max_suffix_length`, the longest train case minus one, since a prefix holds at least one event. A
+validation or test case may run longer than every train case, so its observed suffix may hold
+more events than any sample can.
 
 A **Declare constraint** is a rule over a finished case, such as "every `a` is eventually
 followed by a `b`". The Declare model keeps the constraints that hold across train: their support

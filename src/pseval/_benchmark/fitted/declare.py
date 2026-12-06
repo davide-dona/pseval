@@ -7,13 +7,14 @@ import declarray
 import numpy as np
 
 from pseval._benchmark import recipe as recipe_lib
-from pseval._benchmark.components import base
 from pseval._log import log as log_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
-class DeclareModel(base.TrainComponent):
+class DeclareModel:
     """The Declare model mined on train, on activity names, whose rules full conformance checks.
+
+    Stored in declarray's own format.
 
     Attributes:
         model: The mined constraints.
@@ -46,12 +47,24 @@ class DeclareModel(base.TrainComponent):
             )
         )
 
-    # Stored in declarray's own format, not as the JSON of the fields.
     def save(self, path: pathlib.Path) -> None:
+        """Write the model to `path`.
+
+        Args:
+            path: The destination file.
+        """
         self.model.save(path)
 
     @classmethod
     def load(cls, path: pathlib.Path) -> Self:
+        """Read a model written by `save`.
+
+        Args:
+            path: The model's file.
+
+        Returns:
+            DeclareModel: The stored model.
+        """
         return cls(model=declarray.DeclareModel.load(path))
 
     @functools.cached_property

@@ -1,8 +1,8 @@
 # Benchmarks
 
 A benchmark is one directory holding everything an evaluation needs: the splits a model learns
-from and is tested on, the limits of what a model may generate, the components scoring reads, and the recipe it was built
-from. pseval publishes four benchmarks, and you can
+from and is tested on, the state fitted on train that bounds generation and scoring, and the recipe it
+was built from. pseval publishes four benchmarks, and you can
 build your own with the same format (see [Custom benchmarks](custom-benchmarks.md)).
 
 ## Published benchmarks
@@ -32,10 +32,8 @@ benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
 | --- | --- |
 | `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the benchmark was built from: name, original log, protocol. |
-| `vocabulary.json` | The activity vocabulary, fitted on train. |
+| `metadata.json` | Fitted on train: the tokenizer's vocabulary, the signature kernel's time scale, and `max_suffix_length`, the most events a sample may hold. |
 | `declare.json` | The Declare model, mined on train. |
-| `time_scale.json` | The signature kernel's time scale, fitted on train. |
-| `generation_limits.json` | `max_suffix_length`, the most events a sample may hold. |
 
 Every split stores one row per case, in the order of case start, with the same columns:
 
@@ -54,8 +52,8 @@ up to and including it.
 `pseval.Log` reads a split as a table of cases and a table of events: see
 [Models](models.md#what-a-model-reads).
 
-`benchmark.generation_limits.max_suffix_length` is the longest case over the three splits minus one, since a
-prefix holds at least one event.
+`benchmark.max_suffix_length` is the longest train case minus one, since a prefix holds at least
+one event.
 
 `benchmark.digest` is a hash of every file. Every generations and scores file records the digest
 of the benchmark it came from, and pseval refuses to score or

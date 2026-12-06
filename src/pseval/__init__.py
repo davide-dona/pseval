@@ -1,6 +1,5 @@
 from pseval._benchmark.benchmark import Benchmark
-from pseval._benchmark.components.generation_limits import GenerationLimits
-from pseval._benchmark.components.vocabulary import Vocabulary
+from pseval._benchmark.fitted.tokenizer import Tokenizer
 from pseval._benchmark.recipe import Protocol, Recipe, Source
 from pseval._generation.generate import generate
 from pseval._generation.store import GenerationsReader
@@ -16,7 +15,6 @@ from pseval._scoring.validation import validate
 __all__ = [
     'Benchmark',
     'Forecast',
-    'GenerationLimits',
     'GenerationsReader',
     'Log',
     'PrefixBatch',
@@ -29,7 +27,7 @@ __all__ = [
     'Suffix',
     'SuffixModel',
     'Summary',
-    'Vocabulary',
+    'Tokenizer',
     'generate',
     'score',
     'validate',

@@ -25,10 +25,9 @@ A `Log` holds two tables:
 `case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return
 the two event columns every model uses as arrays in the same row order.
 
-`benchmark.generation_limits`, a `pseval.GenerationLimits`, says what a sample may hold. Its
-`max_suffix_length` is the most events one sample may hold. It is the longest case in
-the benchmark minus one, the longest suffix any case has, so a model that ends samples on its
-own rarely reaches it.
+`benchmark.max_suffix_length` is the most events one sample may hold. It is the longest train
+case minus one, the longest suffix any train case has, so a model that ends samples on its own
+rarely reaches it.
 
 ## The `sample` method
 
@@ -65,10 +64,10 @@ without ending them.
 pseval scores against the activities of the train split. Any other activity, observed in test
 or sampled by a model, is scored as one unknown activity, `UNK`.
 
-`benchmark.vocabulary`, a `pseval.Vocabulary`, holds them: `vocabulary.names` lists the train
-activities, sorted, then `UNK`, and `vocabulary.encode(names)` maps an array of activity names to
+`benchmark.tokenizer`, a `pseval.Tokenizer`, codes them: `tokenizer.vocabulary` lists the train
+activities, sorted, then `UNK`, and `tokenizer.encode(names)` maps an array of activity names to
 their positions in that list, any other name to the position of `UNK`. A model may use it as its
-own activity vocabulary, so it tells apart exactly the activities scoring does.
+own tokenizer, so it tells apart exactly the activities scoring does.
 
 ## Baselines
 
