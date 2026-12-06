@@ -70,6 +70,7 @@ class Log:
         events: pd.DataFrame,
         case_offsets: np.ndarray,
         shortest_prefix_lengths: np.ndarray,
+        longest_prefix_lengths: np.ndarray,
     ) -> None:
         """
         Args:
@@ -78,15 +79,19 @@ class Log:
             case_offsets: `[cases + 1]` row of `events` where each case starts, then the
                 past-the-end row.
             shortest_prefix_lengths: `[cases]` the length of each case's shortest scored prefix.
+            longest_prefix_lengths: `[cases]` the length of each case's longest scored prefix. A
+                case scores no prefix when it is below the shortest.
 
         Raises:
             ValueError: If two cases share an id, the offsets do not span the events from row 0,
-                a case holds no event, or a shortest scored prefix length is below 1.
+                a case holds no event, a shortest scored prefix length is below 1, or a longest
+                one leaves no event to its suffix.
         """
         if not cases['case_id'].is_unique:
             raise ValueError('Each case needs its own id')
         case_offsets = np.asarray(case_offsets, dtype=np.int64)
         shortest_prefix_lengths = np.asarray(shortest_prefix_lengths, dtype=np.int64)
+        longest_prefix_lengths = np.asarray(longest_prefix_lengths, dtype=np.int64)
         if (
             len(case_offsets) != len(cases) + 1
             or case_offsets[0] != 0
@@ -100,6 +105,14 @@ class Log:
             raise ValueError('Each case needs at least one event')
         if shortest_prefix_lengths.shape != (len(cases),) or np.any(shortest_prefix_lengths < 1):
             raise ValueError('Each case needs one shortest scored prefix length of at least 1')
+        if (
+            longest_prefix_lengths.shape != (len(cases),)
+            or np.any(longest_prefix_lengths < 0)
+            or np.any(longest_prefix_lengths >= np.diff(case_offsets))
+        ):
+            raise ValueError(
+                'Each case needs one longest scored prefix length, from 0 to its length minus 1'
+            )
         self._cases = cases.reset_index(drop=True)
         self._events = events.reset_index(drop=True)
         # `[cases + 1]` row where each case starts, then the past-the-end row.
@@ -108,6 +121,8 @@ class Log:
         self._case_ids = self._cases['case_id'].astype(str).to_numpy(dtype=object)
         # `[cases]` length of each case's shortest scored prefix.
         self._shortest_lengths = shortest_prefix_lengths
+        # `[cases]` length of each case's longest scored prefix.
+        self._longest_lengths = longest_prefix_lengths
 
     def cases(self) -> pd.DataFrame:
         """A copy of the cases, one row per case in log order."""
@@ -138,12 +153,20 @@ class Log:
         """
         return self._shortest_lengths.copy()
 
+    def longest_prefix_lengths(self) -> np.ndarray:
+        """`[cases]` int64 length of each case's longest scored prefix.
+
+        It is the case length minus one except on the test cases running into the end of the log,
+        whose prefixes ending there would be scored only on the cases short enough to finish.
+        """
+        return self._longest_lengths.copy()
+
     def prefix_refs(self) -> list[PrefixRef]:
         """Reference the scored prefixes of this log, in log order.
 
         Returns:
             list[PrefixRef]: Every prefix at least as long as its case's shortest scored prefix
-            and shorter than its case.
+            and at most as long as its longest.
         """
         case, length = self._prefix_positions()
         return [
@@ -222,7 +245,7 @@ class Log:
             the prefix's case and the events of the prefix.
         """
         shortest = self._shortest_lengths
-        counts = np.clip(np.diff(self._offsets) - shortest, a_min=0, a_max=None)
+        counts = np.clip(self._longest_lengths - shortest + 1, a_min=0, a_max=None)
         prefix_offsets = ragged.offsets(counts)
         case = ragged.ids(prefix_offsets)
         # The position of each prefix among the prefixes of its case.

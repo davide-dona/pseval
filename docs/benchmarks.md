@@ -43,6 +43,7 @@ Every split stores one row per case, in the order of case start, with the same c
 | --- | --- |
 | `case_id` | The case's id. |
 | `shortest_prefix_length` | The length of the case's shortest scored prefix (see [Protocol](protocol.md#scored-prefixes)). |
+| `longest_prefix_length` | The length of the case's longest scored prefix. |
 | `case_start` | The timestamp of the case's first event. |
 | The recipe's case columns | The case attributes, under their original names. |
 | `events` | The case's events in time order, a list of structs holding `activity`, `resource`, `inter_event_minutes`, and the other columns of the original log. |

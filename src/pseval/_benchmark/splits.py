@@ -16,8 +16,8 @@ class Split(enum.StrEnum):
 
 @dataclasses.dataclass(frozen=True)
 class Splits:
-    """The three splits of a benchmark, every split some whole cases with their shortest scored
-    prefix lengths.
+    """The three splits of a benchmark, every split some whole cases with their shortest and
+    longest scored prefix lengths.
 
     Attributes:
         train: The cases a model learns from, and every protocol state is fitted on.

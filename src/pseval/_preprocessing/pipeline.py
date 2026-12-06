@@ -81,9 +81,10 @@ def split_log(
     """Filter, sort, and split an original log.
 
     Drops the cases running longer than the duration percentile or holding more than
-    `max_length` events, both read off the log as read, then the cases starting too late to be
-    seen finishing, read off what the outlier filter left. Sorts the rest, adds each event's
-    inter-event minutes, and splits it out of time.
+    `max_length` events, both read off the log as read. The duration percentile is also the width
+    of the end window, which ends at the last event of what the outlier filter left: the cases
+    starting inside it are dropped, since they may not be seen finishing. Sorts the rest, adds each
+    event's inter-event minutes, and splits it out of time.
 
     Args:
         protocol: The protocol, setting the filter percentiles and the split.
@@ -101,17 +102,15 @@ def split_log(
         log, max_duration_days=max_duration_days, max_length=max_length
     )
 
-    # Drop the cases starting too late to be seen finishing, so the test cases are not truncated
-    min_observed_days = float(
-        np.percentile(filters.case_durations(log), protocol.min_observed_duration_percentile)
-    )
-    log = filters.drop_cases_starting_late(log, min_observed_days=min_observed_days)
+    # Every kept case lasts at most the window, so the ones starting before it are seen finishing.
+    window_start = log['timestamp'].max() - pd.Timedelta(days=max_duration_days)
+    log = filters.drop_cases_starting_late(log, window_start=window_start)
 
     # Split the log out of time
     return split_lib.out_of_time_split(
         split_lib.add_inter_event_minutes(split_lib.sort_log(log)),
         validation_fraction=protocol.validation_fraction,
         test_fraction=protocol.test_fraction,
-        seed=protocol.split_seed,
+        window_start=window_start,
         case_columns=case_columns,
     )

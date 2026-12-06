@@ -4,12 +4,10 @@
     "declare_max_cardinality": 2,
     "declare_min_confidence": 1.0,
     "declare_min_support": 0.05,
-    "max_duration_percentile": 99.9,
+    "max_duration_percentile": 95.0,
     "max_length_percentile": 98.5,
-    "min_observed_duration_percentile": 95.0,
-    "split_seed": 42,
     "test_fraction": 0.2,
-    "validation_fraction": 0.15
+    "validation_fraction": 0.2
   },
   "source": {
     "activity_column": "Activity",
