@@ -8,7 +8,7 @@ from pseval._benchmark import recipe as recipe_lib
 from pseval._benchmark import splits as splits_lib
 from pseval._benchmark.fitted import declare as declare_lib
 from pseval._benchmark.fitted import metadata as metadata_lib
-from pseval._benchmark.fitted import tokenizer as tokenizer_lib
+from pseval._benchmark.fitted import vocabulary as vocabulary_lib
 from pseval._log import log as log_lib
 from pseval._preprocessing import pipeline
 
@@ -67,6 +67,7 @@ class Benchmark:
                 an activity named `UNK`.
         """
         log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
+
         log = pipeline.read_original(source=recipe.source, path=log_path)
         splits = pipeline.split_log(
             protocol=recipe.protocol,
@@ -74,8 +75,10 @@ class Benchmark:
             max_length=pipeline.length_cutoff(protocol=recipe.protocol, log=log),
             case_columns=recipe.source.case_columns,
         )
+
         metadata = metadata_lib.Metadata.fit(splits.train)
         declare_model = declare_lib.DeclareModel.fit(train=splits.train, protocol=recipe.protocol)
+
         directory.mkdir(parents=True)
         splits.save(directory)
         recipe.save(directory / recipe_lib.Recipe.FILE)
@@ -113,39 +116,40 @@ class Benchmark:
 
     @property
     def recipe(self) -> recipe_lib.Recipe:
-        """The recipe the benchmark was built from: its name, how its log was read, and protocol."""
+        """The recipe the benchmark was built from."""
         return self._recipe
 
     @property
     def digest(self) -> provenance_lib.Digest:
-        """The identity every generations and scores file of this benchmark names."""
+        """The identity of the benchmark."""
         return self._digest
 
     @property
-    def tokenizer(self) -> tokenizer_lib.Tokenizer:
-        """Codes activity names by the train activities, every other one as `UNK`."""
-        return self._metadata.tokenizer
+    def vocabulary(self) -> vocabulary_lib.Vocabulary:
+        """The train activities and `UNK`, which every other activity is coded as."""
+        return self._metadata.vocabulary
 
     @property
     def max_suffix_length(self) -> int:
-        """The most events a sample may hold: the longest suffix a train case has."""
+        """The maximum suffix length the benchmark's protocol allows."""
         return self._metadata.max_suffix_length
 
     @functools.cached_property
     def train(self) -> log_lib.Log:
+        """The benchmark's train split."""
         return splits_lib.read(self._directory, splits_lib.Split.TRAIN)
 
     @functools.cached_property
     def validation(self) -> log_lib.Log:
+        """The benchmark's validation split."""
         return splits_lib.read(self._directory, splits_lib.Split.VALIDATION)
 
 
-# The free functions below read what `Benchmark` keeps out of the API a model author holds: the
-# state only scoring reads, and the test split.
+# Functions rather than properties, so users cannot reach them: they stay out of the public API.
 
 
 def declare_model(benchmark: Benchmark) -> declare_lib.DeclareModel:
-    """The Declare model of a benchmark, which full conformance checks.
+    """The Declare model of a benchmark.
 
     Args:
         benchmark: The benchmark.
@@ -171,8 +175,6 @@ def time_scale(benchmark: Benchmark) -> float:
 
 def read_test_split(benchmark: Benchmark) -> log_lib.Log:
     """Read a benchmark's test split and its scored prefixes.
-
-    Only `pseval.generate` and scoring call this: a model never sees the test split.
 
     Args:
         benchmark: The benchmark.

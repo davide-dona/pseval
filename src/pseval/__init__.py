@@ -1,5 +1,5 @@
 from pseval._benchmark.benchmark import Benchmark
-from pseval._benchmark.fitted.tokenizer import Tokenizer
+from pseval._benchmark.fitted.vocabulary import Vocabulary
 from pseval._benchmark.recipe import Protocol, Recipe, Source
 from pseval._generation.generate import generate
 from pseval._generation.store import GenerationsReader
@@ -27,7 +27,7 @@ __all__ = [
     'Suffix',
     'SuffixModel',
     'Summary',
-    'Tokenizer',
+    'Vocabulary',
     'generate',
     'score',
     'validate',

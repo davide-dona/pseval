@@ -32,7 +32,7 @@ benchmark = pseval.Benchmark.from_directory('benchmarks/mylog')
 | --- | --- |
 | `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the benchmark was built from: name, original log, protocol. |
-| `metadata.json` | Fitted on train: the tokenizer's vocabulary, the signature kernel's time scale, and `max_suffix_length`, the most events a sample may hold. |
+| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length`, the most events a sample may hold. |
 | `declare.json` | The Declare model, mined on train. |
 
 Every split stores one row per case, in the order of case start, with the same columns:

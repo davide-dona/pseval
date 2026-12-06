@@ -64,10 +64,10 @@ without ending them.
 pseval scores against the activities of the train split. Any other activity, observed in test
 or sampled by a model, is scored as one unknown activity, `UNK`.
 
-`benchmark.tokenizer`, a `pseval.Tokenizer`, codes them: `tokenizer.vocabulary` lists the train
-activities, sorted, then `UNK`, and `tokenizer.encode(names)` maps an array of activity names to
-their positions in that list, any other name to the position of `UNK`. A model may use it as its
-own tokenizer, so it tells apart exactly the activities scoring does.
+`benchmark.vocabulary`, a `pseval.Vocabulary`, codes them: `vocabulary.names` lists the train
+activities, sorted, then `UNK`, and `vocabulary.encode(names)` maps an array of activity names to
+their positions in that list, any other name to the position of `UNK`. A model may code its
+activities with it, so it tells apart exactly the activities scoring does.
 
 ## Baselines
 

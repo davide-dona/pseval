@@ -12,15 +12,15 @@ UNK = 'UNK'
 
 
 @dataclasses.dataclass(frozen=True)
-class Tokenizer:
-    """Codes activity names by the train activities, the names scoring tells apart.
+class Vocabulary:
+    """The activity names scoring tells apart, read off the train split.
 
     Attributes:
-        vocabulary: The train activities, sorted, then `UNK`. Any other activity, observed or
-            sampled, is coded as `UNK`.
+        names: The train activities, sorted, then `UNK`. Any other activity, observed or sampled,
+            is coded as `UNK`.
     """
 
-    vocabulary: tuple[str, ...]
+    names: tuple[str, ...]
 
     @classmethod
     def fit(cls, train: log_lib.Log) -> Self:
@@ -30,7 +30,7 @@ class Tokenizer:
             train: The train split.
 
         Returns:
-            Tokenizer: The tokenizer of the train activities and `UNK`.
+            Vocabulary: The train activities and `UNK`.
 
         Raises:
             ValueError: If the train split holds an activity named `UNK`.
@@ -38,12 +38,12 @@ class Tokenizer:
         activities = set(train.activities().tolist())
         if UNK in activities:
             raise ValueError(f'The train split holds an activity named {UNK}')
-        return cls(vocabulary=(*sorted(activities), UNK))
+        return cls(names=(*sorted(activities), UNK))
 
     @functools.cached_property
     def _index(self) -> pd.Index:
-        """The vocabulary, hashed for vectorized lookup."""
-        return pd.Index(self.vocabulary)
+        """The names, hashed for vectorized lookup."""
+        return pd.Index(self.names)
 
     def encode(self, names: np.ndarray) -> np.ndarray:
         """Code activity names by their position in the vocabulary, those outside it as `UNK`.
@@ -52,10 +52,10 @@ class Tokenizer:
             names: `[N]` activity names, such as a prefix, an observed suffix, or samples.
 
         Returns:
-            np.ndarray: `[N]` int64 code of each name, its index in `vocabulary`. A code is a
+            np.ndarray: `[N]` int64 code of each name, its index in `names`. A code is a
             signature kernel axis and a letter of the alphabet the Declare checker reads.
         """
         codes = self._index.get_indexer(names).astype(np.int64)
         # `UNK` is the last name, and `get_indexer` marks every other name with -1.
-        codes[codes < 0] = len(self.vocabulary) - 1
+        codes[codes < 0] = len(self.names) - 1
         return codes

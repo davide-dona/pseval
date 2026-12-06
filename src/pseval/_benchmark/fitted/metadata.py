@@ -5,7 +5,7 @@ from typing import ClassVar, Self
 import numpy as np
 
 from pseval import _artifact as artifact
-from pseval._benchmark.fitted import tokenizer as tokenizer_lib
+from pseval._benchmark.fitted import vocabulary as vocabulary_lib
 from pseval._log import log as log_lib
 
 
@@ -14,7 +14,7 @@ class Metadata:
     """The state of a benchmark fitted on its train split, apart from the Declare model.
 
     Attributes:
-        tokenizer: Codes activity names by the train activities, every other one as `UNK`.
+        vocabulary: The train activities and `UNK`, which every other activity is coded as.
         time_scale: Factor on each `log1p` of an inter-event time in minutes in the signature
             kernel's path embedding.
         max_suffix_length: The most events a sample may hold: the longest suffix a train case has.
@@ -22,7 +22,7 @@ class Metadata:
 
     FILE: ClassVar[str] = 'metadata.json'
 
-    tokenizer: tokenizer_lib.Tokenizer
+    vocabulary: vocabulary_lib.Vocabulary
     time_scale: float
     max_suffix_length: int
 
@@ -40,7 +40,7 @@ class Metadata:
             ValueError: If the train split holds an activity named `UNK`.
         """
         return cls(
-            tokenizer=tokenizer_lib.Tokenizer.fit(train),
+            vocabulary=vocabulary_lib.Vocabulary.fit(train),
             time_scale=_fit_time_scale(train),
             # A prefix holds at least one event, so the longest suffix is the longest case minus
             # one.
@@ -56,7 +56,7 @@ class Metadata:
         artifact.write_json(
             path=path,
             payload={
-                'vocabulary': list(self.tokenizer.vocabulary),
+                'vocabulary': list(self.vocabulary.names),
                 'time_scale': self.time_scale,
                 'max_suffix_length': self.max_suffix_length,
             },
@@ -74,7 +74,7 @@ class Metadata:
         """
         payload = artifact.read_json(path)
         return cls(
-            tokenizer=tokenizer_lib.Tokenizer(vocabulary=tuple(payload['vocabulary'])),
+            vocabulary=vocabulary_lib.Vocabulary(names=tuple(payload['vocabulary'])),
             time_scale=payload['time_scale'],
             max_suffix_length=payload['max_suffix_length'],
         )

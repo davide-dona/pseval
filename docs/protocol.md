@@ -62,7 +62,7 @@ prefixes of a split.
 
 ## What is fitted on train
 
-Everything a benchmark fits is fitted on the train split alone: the tokenizer, which codes the
+Everything a benchmark fits is fitted on the train split alone: the vocabulary, which codes the
 train activities, a Declare model, the time scale of the signature kernel, and
 `max_suffix_length`, the longest train case minus one, since a prefix holds at least one event. A
 validation or test case may run longer than every train case, so its observed suffix may hold
