@@ -18,16 +18,16 @@ A `Log` holds two tables:
   `Source.case_columns`.
 - `log.events()` has one row per event, each case's events consecutive and in time order:
   `activity`, `resource`, `inter_event_minutes`, and every other column of the original log. It
-  holds no `case_id` and no timestamp: an event's time is its case's `case_start` plus the
-  inter-event minutes up to and including it, 0 on the first event.
+  holds no `case_id` and no timestamp (see [Tasks](tasks.md#what-a-task-holds) for how an
+  event's time is recovered).
 
 `log.case_offsets()` links them: the events of case `i` are the rows `case_offsets()[i]` to
 `case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return
 the two event columns every model uses as arrays in the same row order.
 
-`task.max_suffix_length` is the most events one sample may hold. It is the longest train
-case minus one, the longest suffix any train case has, so a model that ends samples on its own
-rarely reaches it.
+`task.max_suffix_length` is the most events one sample may hold. It is the longest suffix of a
+train case (see [Protocol](protocol.md#what-is-fitted-on-train)), so a model that ends samples on
+its own rarely reaches it.
 
 ## The `sample` method
 
@@ -36,8 +36,9 @@ def sample(self, prefixes: pseval.PrefixBatch, num_samples: int) -> list[pseval.
 ```
 
 `prefixes` holds a batch of observed prefixes. `prefixes.prefix_refs[i]` names prefix `i`, a
-`pseval.PrefixRef` holding its `case_id` and `length`, `prefixes.cases.iloc[i]` is its case row, with the columns of `log.cases()`,
-and `prefixes[i]` returns its events as a DataFrame with the columns of `log.events()`.
+`pseval.PrefixRef` holding its `case_id` and `length`. `prefixes.cases.iloc[i]` is its case row,
+with the columns of `log.cases()`, and `prefixes[i]` returns its events as a DataFrame with the
+columns of `log.events()`.
 
 The method returns one `pseval.Forecast` per prefix, in batch order, each holding exactly
 `num_samples` samples. A sample is a sequence of activity names, each with the minutes elapsed
@@ -57,7 +58,8 @@ Two constructors cover the usual sampler shapes:
   `[K, L]` padded arrays from a batched sampler, with `lengths[k]` events kept in row `k`.
 
 Both accept `truncated`, one flag per sample, for samples the model closed at the length cap
-without ending them.
+without ending them, which the
+[`truncated_sample_rate`](metrics/suffix-length.md#truncated_sample_rate) diagnostic reports.
 
 ## Activities unseen in train
 

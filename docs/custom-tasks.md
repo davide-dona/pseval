@@ -43,14 +43,14 @@ recipe = pseval.Recipe(
 | `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Every other column is an event attribute. |
 
 The original log may not already hold a column named `case_id`, `activity`, `resource`,
-`timestamp`, `case_start`, or `inter_event_minutes` besides the four it renames. A case column may not be one
-of those four, nor be named `shortest_prefix_length`, `longest_prefix_length`, or `events`, which the split
-format adds.
+`timestamp`, `case_start`, or `inter_event_minutes` besides the four it renames. A case column
+may not be one of those four, nor be named `shortest_prefix_length`, `longest_prefix_length`, or
+`events`, which the split format adds.
 
 These are the values of the pseval protocol, the one every published task uses; any
 published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a
-field only if you mean to evaluate under a different protocol; [Protocol](protocol.md) explains what
-each one controls.
+field only if you mean to evaluate under a different protocol; [Protocol](protocol.md) explains
+what each one controls.
 
 ## Build and open
 
@@ -58,8 +58,9 @@ each one controls.
 task = pseval.Task.build(recipe, log_path='logs/mylog.csv', directory='tasks/mylog')
 ```
 
-`Task.build` filters and splits the log, fits the vocabulary, Declare model, time scale, and
-`max_suffix_length` on train, and writes the directory. It refuses a directory that already exists. Later, open the task with:
+`Task.build` filters and splits the log, fits the state of the train split (see
+[Protocol](protocol.md#what-is-fitted-on-train)), and writes the directory. It refuses a
+directory that already exists. Later, open the task with:
 
 ```python
 task = pseval.Task.from_directory('tasks/mylog')

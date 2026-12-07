@@ -121,7 +121,7 @@ class Task:
 
     @property
     def digest(self) -> provenance_lib.Digest:
-        """The identity of the task."""
+        """A hash of every file of the task. Results are comparable only on equal digests."""
         return self._digest
 
     @property
@@ -131,7 +131,7 @@ class Task:
 
     @property
     def max_suffix_length(self) -> int:
-        """The maximum suffix length the task's protocol allows."""
+        """The most events a sample may hold: the longest suffix of a train case."""
         return self._metadata.max_suffix_length
 
     @functools.cached_property

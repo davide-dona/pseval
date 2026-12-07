@@ -16,8 +16,7 @@ task = pseval.Task.from_hub('bpic17')
 
 The tasks live in a Hugging Face dataset repository, one folder per task. `from_hub` downloads
 the task's latest version into the Hugging Face cache, and reads the cached copy when it is
-current. Every generations and scores file records the digest of the task it was produced on, so
-two results are comparable only when their digests match.
+current.
 
 ## Local tasks
 
@@ -33,8 +32,8 @@ task = pseval.Task.from_directory('tasks/mylog')
 | --- | --- |
 | `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the task was built from: name, original log, protocol. |
-| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length`, the most events a sample may hold. |
-| `declare.json` | The Declare model, mined on train. |
+| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length` (see [Protocol](protocol.md#what-is-fitted-on-train)). |
+| `declare.json` | The Declare model, mined on train (see [Conformance](metrics/conformance.md)). |
 
 Every split stores one row per case, in the order of case start, with the same columns:
 
@@ -53,8 +52,6 @@ up to and including it.
 `pseval.Log` reads a split as a table of cases and a table of events: see
 [Models](models.md#what-a-model-reads).
 
-`task.max_suffix_length` is the longest train case minus one, since a prefix holds at least
-one event.
-
 `task.digest` is a hash of every file. Every generations and scores file records the digest
-of the task it came from, and pseval refuses to score or compare files from another task.
+of the task it came from, and pseval refuses to score or compare files from another task, so two
+results are comparable only when their digests match.

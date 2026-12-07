@@ -60,7 +60,7 @@ class Scores:
 
     Attributes:
         frame: One row per test prefix: `case_id`, `prefix_length`, `suffix_length`, then every
-            metric column, in `metrics_base.metric_names()` order.
+            metric column, in `pseval.metrics.metric_names()` order.
         provenance: Where the scores come from.
     """
 
@@ -69,7 +69,7 @@ class Scores:
 
     @classmethod
     def read(cls, path: str | pathlib.Path) -> Self:
-        """Read a scores file written by `ScoresWriter`.
+        """Read a scores file written by `pseval.score`.
 
         Args:
             path: The scores file.
@@ -78,7 +78,7 @@ class Scores:
             Scores: Every row of the file and its provenance.
 
         Raises:
-            ValueError: If the file's columns are not `SCHEMA`, or it holds no pseval provenance.
+            ValueError: If the file is not a scores file, or it holds no pseval provenance.
         """
         with artifact.ArtifactReader(path=pathlib.Path(path), schema=SCHEMA) as reader:
             return cls(frame=reader.read_table().to_pandas(), provenance=reader.provenance)

@@ -22,9 +22,10 @@ No need to add retrocompatibility, published tasks will be regenerated from scra
 ## Public and Internal Code
 
 - Two levels only. A name is public when an entry point lists it in `__all__` and `docs/`
-  documents it. The entry points are `pseval`, `pseval.baselines` and `pseval.metrics`; users
-  import from nothing deeper. Add a name or an entry point only for something a user does that
-  the existing ones cannot.
+  documents it. Write the docstring of a public name for users: it never names an internal
+  module, helper, or constant. The entry points are `pseval`, `pseval.baselines` and
+  `pseval.metrics`; users import from nothing deeper. Add a name or an entry point only for
+  something a user does that the existing ones cannot.
 - A leading underscore on a name, module or package marks it internal, and so is everything
   inside an internal namespace: `pseval._log.log.Log` is internal, `pseval.Log` is public.
 - Implementation lives in `_` modules and packages. An entry point's `__init__.py` only re-exports
@@ -71,5 +72,9 @@ Read the most specific guide before changing files in its scope.
 | Scoring a batch of forecasts, the scores file, summaries, and validation | [`src/pseval/_scoring/AGENTS.md`](src/pseval/_scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
-change to the public API, the protocol, or the task format updates its page in the same
+change to the public API, the protocol, the task format, or a metric updates its page in the same
 change; the docs explain usage and never restate the contracts of these guides.
+
+- Each fact has one page that owns it; every other page links there. The protocol page owns what
+  is fitted on train, the tasks page the task format, and `docs/metrics/` what each metric
+  measures, one page per `Family`.

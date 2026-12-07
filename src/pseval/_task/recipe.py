@@ -20,9 +20,9 @@ class Source:
         resource_column: The resource, renamed `resource`.
         timestamp_column: The event time, from which `case_start` and `inter_event_minutes` are
             derived.
-        text_columns: Columns read as text rather than inferred.
-        case_columns: Case attributes, constant within each case. Every other column is an event
-            attribute.
+        text_columns: Columns read as text rather than inferred, such as codes with leading zeros.
+        case_columns: Case attributes, constant within each case, such as a customer segment.
+            Every other column is an event attribute.
     """
 
     separator: str

@@ -9,10 +9,15 @@ class Family(enum.StrEnum):
     """A group of related metrics, such as those scoring one quantity."""
 
     JOINT = 'joint'
+    """The activities and times of the suffix together."""
     ACTIVITY = 'activity'
+    """The order of the suffix's activities, ignoring time."""
     SUFFIX_LENGTH = 'suffix_length'
+    """The number of events left in the case."""
     REMAINING_TIME = 'remaining_time'
+    """The time left until the case's last event."""
     CONFORMANCE = 'conformance'
+    """Whether the completed case satisfies the Declare model mined on train."""
 
 
 # Every metric, by name, in definition order. Defining a `Metric` subclass with a name adds it.

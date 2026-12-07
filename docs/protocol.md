@@ -3,8 +3,8 @@
 The protocol turns an event log into a task: it drops cases that would distort scores,
 splits the rest into train, validation, and test, and decides which test prefixes are scored.
 Every constant it uses is a field of `pseval.Protocol`, and the values in parentheses below
-are the pseval protocol. The steps run in the order below, since each one changes which cases the next
-one sees.
+are the pseval protocol. The steps run in the order below, since each one changes which cases
+the next one sees.
 
 ## Filters
 
@@ -62,14 +62,16 @@ prefixes of a split.
 
 ## What is fitted on train
 
-Everything a task fits is fitted on the train split alone: the vocabulary, which codes the
-train activities, a Declare model, the time scale of the signature kernel, and
-`max_suffix_length`, the longest train case minus one, since a prefix holds at least one event. A
-validation or test case may run longer than every train case, so its observed suffix may hold
-more events than any sample can.
+Everything a task fits is fitted on the train split alone:
 
-A **Declare constraint** is a rule over a finished case, such as "every `a` is eventually
-followed by a `b`". The Declare model keeps the constraints that hold across train: their support
-reaches `declare_min_support` (0.05) and their confidence reaches `declare_min_confidence` (1.0,
-so no train case violates them). `declare_max_cardinality` (2) caps the occurrence counts that
+- the vocabulary, which codes the train activities;
+- the [time scale](metrics/signature-kernel.md#from-a-suffix-to-a-path) of the signature kernel;
+- `max_suffix_length`, the most events a sample may hold: the longest train case minus one, since
+  a prefix holds at least one event. A validation or test case may run longer than every train
+  case, so its observed suffix may hold more events than any sample can;
+- the Declare model that the [conformance metrics](metrics/conformance.md) check.
+
+The Declare model keeps the constraints that hold across train: their support reaches
+`declare_min_support` (0.05) and their confidence reaches `declare_min_confidence` (1.0, so no
+train case violates them). `declare_max_cardinality` (2) caps the occurrence counts that
 cardinality constraints, such as "at most two `a`", can name.

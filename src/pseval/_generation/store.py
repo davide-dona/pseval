@@ -111,10 +111,10 @@ class GenerationsWriter(artifact.ArtifactWriter):
 
 
 class GenerationsReader(artifact.ArtifactReader):
-    """A generations file, open for reading, one block per Parquet row group.
+    """A generations file, open for reading, one block of forecasts at a time.
 
-    Used as a context manager, and opened once per process that reads it: each scoring worker
-    opens its own and decodes the blocks it scores.
+    Use it as a context manager. `read_block` decodes one block, so a large file never sits in
+    memory whole. Each process that reads the file opens its own reader.
     """
 
     def __init__(self, path: str | pathlib.Path) -> None:
@@ -123,7 +123,7 @@ class GenerationsReader(artifact.ArtifactReader):
             path: The generations file.
 
         Raises:
-            ValueError: If the file's columns are not `SCHEMA`, or it holds no pseval provenance.
+            ValueError: If the file is not a generations file, or it holds no pseval provenance.
         """
         super().__init__(path=pathlib.Path(path), schema=SCHEMA)
 
