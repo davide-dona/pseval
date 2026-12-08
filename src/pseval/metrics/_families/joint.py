@@ -12,5 +12,7 @@ class SignatureKernelScore(metrics_base.Metric):
 
     @staticmethod
     def compute(inputs: inputs_lib.MetricInputs) -> float:
-        gram = inputs.signature_gram  # [K + 1, K + 1], the observed suffix last
-        return scoring_rules.kernel_score(gram[:-1, :-1], gram[:-1, -1])
+        kernels = inputs.signature_kernels
+        return scoring_rules.kernel_score(
+            between_samples=kernels.between_samples, to_observed=kernels.to_observed
+        )

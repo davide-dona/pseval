@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
-from pseval._log import log as log_lib
+from pseval._log import case as case_lib
 from pseval._model import forecast as forecast_lib
 
 
@@ -12,7 +13,7 @@ class SuffixModel(Protocol):
     """
 
     def sample(
-        self, prefixes: log_lib.PrefixBatch, num_samples: int
+        self, prefixes: Sequence[case_lib.Prefix], num_samples: int
     ) -> list[forecast_lib.Forecast]:
         """Sample suffixes for a batch of observed prefixes.
 
@@ -21,7 +22,7 @@ class SuffixModel(Protocol):
             num_samples: Samples per prefix.
 
         Returns:
-            list[forecast_lib.Forecast]: Forecast `i` answers `prefixes.prefix_refs[i]`,
-            with `num_samples` suffixes.
+            list[forecast_lib.Forecast]: Forecast `i` answers `prefixes[i]`, named by
+            `PrefixRef.of(prefixes[i])`, with `num_samples` suffixes.
         """
         ...

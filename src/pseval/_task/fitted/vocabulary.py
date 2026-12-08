@@ -3,7 +3,6 @@ import functools
 from typing import Self
 
 import numpy as np
-import pandas as pd
 
 from pseval._log import log as log_lib
 
@@ -35,27 +34,26 @@ class Vocabulary:
         Raises:
             ValueError: If the train split holds an activity named `UNK`.
         """
-        activities = set(train.activities().tolist())
+        activities = {name for case in train.cases for name in case.activities.tolist()}
         if UNK in activities:
             raise ValueError(f'The train split holds an activity named {UNK}')
         return cls(names=(*sorted(activities), UNK))
 
     @functools.cached_property
-    def _index(self) -> pd.Index:
-        """The names, hashed for vectorized lookup."""
-        return pd.Index(self.names)
+    def _codes(self) -> dict[str, int]:
+        """The code of each name, its position in `names`."""
+        return {name: code for code, name in enumerate(self.names)}
 
     def encode(self, names: np.ndarray) -> np.ndarray:
         """Code activity names by their position in the vocabulary, those outside it as `UNK`.
 
         Args:
-            names: `[N]` activity names, such as a prefix, an observed suffix, or samples.
+            names: `[N]` activity names, such as a prefix, an observed suffix, or a sample.
 
         Returns:
             np.ndarray: `[N]` int64 code of each name, its index in `names`. A code is a
             signature kernel axis and a letter of the alphabet the Declare checker reads.
         """
-        codes = self._index.get_indexer(names).astype(np.int64)
-        # `UNK` is the last name, and `get_indexer` marks every other name with -1.
-        codes[codes < 0] = len(self.names) - 1
-        return codes
+        # `UNK` is the last name.
+        unknown = len(self.names) - 1
+        return np.fromiter((self._codes.get(name, unknown) for name in names), np.int64, len(names))

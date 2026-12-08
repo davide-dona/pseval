@@ -41,27 +41,27 @@ def randomized_pit(samples: np.ndarray, observed: float, *, noise: float) -> flo
     return (below + noise * (ties + 1.0)) / (len(samples) + 1.0)
 
 
-def kernel_score(kernels_between: np.ndarray, kernels_to_observed: np.ndarray) -> float:
+def kernel_score(between_samples: np.ndarray, to_observed: np.ndarray) -> float:
     """Return the fair kernel score, `1/2 mean_{i!=j} k(x_i, x_j) - mean_i k(x_i, y) + 1/2`.
 
     The constant makes the score of samples all equal to the observation zero under a normalized
     kernel. It equals `1 - mean_i k(x_i, y)` minus `kernel_spread`.
 
     Args:
-        kernels_between: `[K, K]` kernel between each pair of at least two samples, one on the
+        between_samples: `[K, K]` kernel between each pair of at least two samples, one on the
             diagonal.
-        kernels_to_observed: `[K]` kernel between each sample and the observation.
+        to_observed: `[K]` kernel between each sample and the observation.
     """
-    return 1.0 - float(kernels_to_observed.mean()) - kernel_spread(kernels_between)
+    return 1.0 - float(to_observed.mean()) - kernel_spread(between_samples)
 
 
-def kernel_spread(kernels_between: np.ndarray) -> float:
+def kernel_spread(between_samples: np.ndarray) -> float:
     """Return the spread term of the fair kernel score, `1/2 (1 - mean_{i!=j} k(x_i, x_j))`.
 
     Args:
-        kernels_between: `[K, K]` normalized kernel between each pair of at least two samples, one
+        between_samples: `[K, K]` normalized kernel between each pair of at least two samples, one
             on the diagonal.
     """
-    num_samples = len(kernels_between)
-    pair_sum = float(kernels_between.sum()) - float(kernels_between.trace())
+    num_samples = len(between_samples)
+    pair_sum = float(between_samples.sum()) - float(between_samples.trace())
     return 0.5 * (1.0 - pair_sum / (num_samples * (num_samples - 1.0)))

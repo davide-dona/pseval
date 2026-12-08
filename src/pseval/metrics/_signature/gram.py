@@ -1,80 +1,115 @@
-import itertools
+import dataclasses
 from collections.abc import Sequence
 
 import numpy as np
 import torch
 
-from pseval import _ragged as ragged
 from pseval.metrics._signature import embedding as embedding_lib
 from pseval.metrics._signature import solver
 
 
-def grams(
-    embeddings: Sequence[embedding_lib.Paths], groups: np.ndarray, *, device: torch.device
-) -> list[list[np.ndarray]]:
-    """Return the normalized kernel matrix of each group of suffixes under every embedding,
-    solved in one batch.
+@dataclasses.dataclass(frozen=True, eq=False)
+class Kernels:
+    """The normalized signature kernel of one prefix's samples, among themselves and with the
+    observed suffix.
+
+    Attributes:
+        between_samples: `[K, K]` float64 kernel between each pair of samples, one on the
+            diagonal.
+        to_observed: `[K]` float64 kernel between each sample and the observed suffix.
+    """
+
+    between_samples: np.ndarray
+    to_observed: np.ndarray
+
+
+def kernels(
+    embeddings: Sequence[embedding_lib.Paths], *, device: torch.device
+) -> list[list[Kernels]]:
+    """Return the normalized kernels of each pairing under every embedding, solved in one batch.
 
     The kernel is the cosine-normalized signature kernel with the linear static kernel. Each
-    distinct pair of paths is solved once across every group, by pySigLib's polynomial solver in
+    distinct pair of paths is solved once across every pairing, by pySigLib's polynomial solver in
     float64, since the kernel of a long suffix with itself exceeds the float32 range.
 
     Args:
-        embeddings: The same `S` suffixes, each embedding them its own way, as the joint and
-            activity paths of `PathEmbedding.embed` do.
-        groups: `[G + 1]` suffix where each group starts, then the past-the-end suffix.
+        embeddings: The same pairings, each embedding them its own way, as the joint and activity
+            paths of `PathEmbedding.embed` do.
         device: The device the kernels are solved on.
 
     Returns:
-        list[list[np.ndarray]]: For each embedding, one symmetric `[P, P]` float64 matrix per
-        group of `P` suffixes, with a unit diagonal.
+        list[list[Kernels]]: For each embedding, the kernels of each pairing, in pairing order.
 
     Raises:
         OverflowError: If a kernel exceeds the float64 range, which takes a path whose waits last
             many years each.
     """
-    # Every embedding's paths in one table, each embedding's after the previous one's.
-    path_counts = np.fromiter((len(e.offsets) - 1 for e in embeddings), np.int64)
-    path_bases = ragged.offsets(path_counts)[:-1]
-    group_pairs: list[np.ndarray] = []
-    layouts: list[tuple[np.ndarray, int]] = []
-    for embedding, base in zip(embeddings, path_bases, strict=True):
-        for start, stop in itertools.pairwise(groups.tolist()):
-            # The group's distinct paths, sorted, and the position of each member's path among
-            # them, so each pair below has its smaller path first.
-            distinct, member_index = np.unique(embedding.index[start:stop], return_inverse=True)
-            rows, columns = np.triu_indices(len(distinct))
-            group_pairs.append(np.column_stack([base + distinct[rows], base + distinct[columns]]))
-            layouts.append((member_index, len(distinct)))
-    # A pair of paths shared by several groups is solved once.
-    pairs, pair_index = np.unique(
-        np.concatenate([np.zeros((0, 2), np.int64), *group_pairs]),
-        axis=0,
-        return_inverse=True,
-    )
-    pair_values = solver.pair_kernels(
-        points=np.concatenate([embedding.points for embedding in embeddings]),
-        offsets=ragged.offsets(
-            np.concatenate([np.diff(embedding.offsets) for embedding in embeddings])
-        ),
-        left=pairs[:, 0],
-        right=pairs[:, 1],
-        device=device,
-    )
-    if not np.isfinite(pair_values).all():
+    # Every embedding's paths in one list, each embedding's after the previous one's, and each
+    # pairing's paths indexed into it.
+    paths: list[np.ndarray] = []
+    pairings: list[list[embedding_lib.PathPairing]] = []
+    for embedding in embeddings:
+        base = len(paths)
+        paths.extend(embedding.points)
+        pairings.append(
+            [
+                embedding_lib.PathPairing(
+                    samples=base + pairing.samples, observed=base + pairing.observed
+                )
+                for pairing in embedding.pairings
+            ]
+        )
+    needed = [
+        pairs
+        for embedding_pairings in pairings
+        for pairing in embedding_pairings
+        for pairs in _needed_pairs(pairing)
+    ]
+    # A pair of paths several pairings need is solved once.
+    pairs = np.unique(np.concatenate([np.zeros((0, 2), np.int64), *needed]), axis=0)
+    values = solver.pair_kernels(paths=paths, left=pairs[:, 0], right=pairs[:, 1], device=device)
+    if not np.isfinite(values).all():
         raise OverflowError('The signature kernel exceeds the float64 range')
-    values = pair_values[pair_index.reshape(-1)]  # [Q] value of each group's pair, group by group
-    normalized_grams = []
-    cursor = 0
-    for index, size in layouts:
-        rows, columns = np.triu_indices(size)
-        full = np.zeros((size, size))
-        full[rows, columns] = values[cursor : cursor + len(rows)]
-        full[columns, rows] = full[rows, columns]
-        cursor += len(rows)
-        norms = np.sqrt(np.diag(full))
-        normalized = full / np.outer(norms, norms)
-        np.fill_diagonal(normalized, 1.0)
-        normalized_grams.append(normalized[np.ix_(index, index)])
-    num_groups = len(groups) - 1
-    return [normalized_grams[i * num_groups : (i + 1) * num_groups] for i in range(len(embeddings))]
+    # The rows of `pairs` are sorted with their smaller path first, so their keys are sorted too.
+    keys = pairs[:, 0] * len(paths) + pairs[:, 1]
+
+    def kernel(left: np.ndarray, right: np.ndarray) -> np.ndarray:
+        """The unnormalized kernel between each `left` path and its `right` path."""
+        smaller, larger = np.minimum(left, right), np.maximum(left, right)
+        return values[np.searchsorted(keys, smaller * len(paths) + larger)]
+
+    def normalized(left: np.ndarray, right: np.ndarray) -> np.ndarray:
+        """The kernel between each `left` path and its `right` path, each scaled to unit norm."""
+        left_norm = np.sqrt(kernel(left=left, right=left))
+        right_norm = np.sqrt(kernel(left=right, right=right))
+        return kernel(left=left, right=right) / (left_norm * right_norm)
+
+    result = []
+    for embedding_pairings in pairings:
+        embedding_kernels = []
+        for pairing in embedding_pairings:
+            samples = pairing.samples
+            between_samples = normalized(left=samples[:, None], right=samples[None, :])
+            np.fill_diagonal(between_samples, 1.0)
+            to_observed = normalized(left=samples, right=np.full_like(samples, pairing.observed))
+            embedding_kernels.append(
+                Kernels(between_samples=between_samples, to_observed=to_observed)
+            )
+        result.append(embedding_kernels)
+    return result
+
+
+def _needed_pairs(pairing: embedding_lib.PathPairing) -> list[np.ndarray]:
+    """The pairs of paths a pairing's kernels read, each `[P, 2]` with its smaller path first.
+
+    These are every pair of distinct sample paths, each with itself, and each distinct sample
+    path and the observed path with the observed path.
+    """
+    samples = np.unique(pairing.samples)
+    rows, columns = np.triu_indices(len(samples))
+    with_observed = np.append(samples, pairing.observed)
+    observed = np.full_like(with_observed, pairing.observed)
+    return [
+        np.column_stack([samples[rows], samples[columns]]),
+        np.column_stack([np.minimum(with_observed, observed), np.maximum(with_observed, observed)]),
+    ]

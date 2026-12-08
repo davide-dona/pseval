@@ -15,9 +15,9 @@ class Source:
 
     Attributes:
         separator: The field separator.
-        case_column: The case id, renamed `case_id`.
-        activity_column: The activity, renamed `activity`.
-        resource_column: The resource, renamed `resource`.
+        case_column: The case id, read as text.
+        activity_column: The activity, read as text.
+        resource_column: The resource, read as text and possibly missing.
         timestamp_column: The event time, from which `case_start` and `inter_event_minutes` are
             derived.
         text_columns: Columns read as text rather than inferred, such as codes with leading zeros.

@@ -1,5 +1,4 @@
 import dataclasses
-import functools
 import zlib
 from collections.abc import Sequence
 from typing import Self
@@ -8,49 +7,14 @@ import declarray
 import numpy as np
 import torch
 
-from pseval import _ragged as ragged
 from pseval._log import log as log_lib
-from pseval.metrics._signature import embedding as embedding_lib
+from pseval.metrics import _conformance as conformance
+from pseval.metrics import _pairing as pairing_lib
 from pseval.metrics._signature import gram
+from pseval.metrics._signature import kernel as kernel_lib
 
 # Seeds the uniform that breaks PIT ties, together with the prefix.
 PIT_SEED = 42
-
-
-@dataclasses.dataclass(frozen=True, eq=False)
-class Pairing:
-    """One prefix's samples and the observed suffix they are scored against, in vocabulary codes.
-
-    The `K` samples and, last, the observed suffix are the `K + 1` suffixes of the pairing: suffix
-    `k` is events `offsets[k]:offsets[k + 1]` of `codes` and `inter_event_minutes`. Every activity
-    outside the vocabulary is coded as `UNK`, on the prefix and on every suffix.
-
-    Attributes:
-        prefix_ref: The prefix the suffixes continue.
-        prefix_codes: `[P]` int64 vocabulary code of each prefix activity.
-        codes: `[E]` int64 vocabulary code of each event of every suffix, suffix after suffix.
-        inter_event_minutes: `[E]` float64 minutes before each event, from the previous event of
-            its suffix and, for a suffix's first, from the last prefix event.
-        offsets: `[K + 2]` int64 event where each suffix starts, then the past-the-end event.
-        truncated: `[K]` whether the model closed each sample at the length cap.
-    """
-
-    prefix_ref: log_lib.PrefixRef
-    prefix_codes: np.ndarray
-    codes: np.ndarray
-    inter_event_minutes: np.ndarray
-    offsets: np.ndarray
-    truncated: np.ndarray
-
-    @property
-    def num_suffixes(self) -> int:
-        """How many suffixes the pairing holds, the samples and the observed suffix."""
-        return len(self.offsets) - 1
-
-    @functools.cached_property
-    def lengths(self) -> np.ndarray:
-        """`[K + 1]` how many events each suffix holds, the observed suffix last."""
-        return np.diff(self.offsets)
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -58,16 +22,13 @@ class MetricInputs:
     """One prefix's pairing and the values needed to compute its metrics."""
 
     # The prefix, its samples, and its observed suffix.
-    pairing: Pairing
+    pairing: pairing_lib.Pairing
     # Uniform in [0, 1) breaking PIT ties, seeded by the prefix alone.
     pit_noise: float
-    # [K + 1] Each suffix's inter-event minutes summed, the observed suffix last.
-    remaining_time_minutes: np.ndarray
-    # [K + 1, K + 1] normalized signature kernel between the samples and, last, the observed suffix.
-    signature_gram: np.ndarray
-    # [K + 1, K + 1] normalized signature kernel between the activities of the samples and, last,
-    # of the observed suffix.
-    activity_gram: np.ndarray
+    # Signature kernel of the samples' activities and times.
+    signature_kernels: gram.Kernels
+    # Signature kernel of the samples' activities alone.
+    activity_kernels: gram.Kernels
     # [K] Whether the prefix completed by each sample satisfies the Declare model.
     sample_full_conformance: np.ndarray
     # Whether the prefix completed by its observed suffix satisfies the Declare model.
@@ -76,11 +37,10 @@ class MetricInputs:
     @classmethod
     def of_batch(
         cls,
-        pairings: Sequence[Pairing],
+        pairings: Sequence[pairing_lib.Pairing],
         *,
         declare_checker: declarray.Checker,
-        embedding: embedding_lib.PathEmbedding,
-        alphabet: tuple[str, ...],
+        signature_kernel: kernel_lib.SignatureKernel,
         device: torch.device,
     ) -> list[Self]:
         """Compute the inputs for a batch of prefixes.
@@ -88,79 +48,28 @@ class MetricInputs:
         Args:
             pairings: Prefixes, their samples, and their observed suffixes, at least one.
             declare_checker: Checks full conformance of each prefix completed by each suffix.
-            embedding: Embeds the samples and observed suffix of each prefix as paths, jointly
-                and by their activities alone, for the signature kernel.
-            alphabet: The activity name of each vocabulary code.
+            signature_kernel: Compares the samples of each prefix among themselves and with its
+                observed suffix.
             device: The device the signature kernels are solved on.
 
         Returns:
             Metric inputs in input order.
         """
-        # Encoded, so the checker never hashes an activity name.
-        traces = _completed_traces(pairings=pairings, alphabet=alphabet)
-        conformances = _per_prefix(values=declare_checker.check(traces).full, pairings=pairings)
-        codes = np.concatenate([pairing.codes for pairing in pairings])
-        minutes = np.concatenate([pairing.inter_event_minutes for pairing in pairings])
-        offsets = ragged.offsets(np.concatenate([pairing.lengths for pairing in pairings]))
-        remaining_times = _per_prefix(
-            values=ragged.sums(values=minutes, offsets=offsets), pairings=pairings
-        )
-        paths = embedding.embed(codes=codes, minutes=minutes, offsets=offsets)
-        signature_grams, activity_grams = gram.grams(
-            embeddings=[paths.joint, paths.activity],
-            groups=ragged.offsets([pairing.num_suffixes for pairing in pairings]),
-            device=device,
-        )
+        kernels = signature_kernel.kernels(pairings=pairings, device=device)
+        full_conformance = conformance.full(pairings=pairings, checker=declare_checker)
         return [
             cls(
                 pairing=pairing,
-                pit_noise=_pit_noise(pairing.prefix_ref),
-                remaining_time_minutes=remaining_time,
-                signature_gram=gram,
-                activity_gram=activity_gram,
-                sample_full_conformance=conformance[:-1],
-                observed_full_conformance=float(conformance[-1]),
+                pit_noise=_pit_noise(pairing.forecast.prefix_ref),
+                signature_kernels=pairing_kernels.joint,
+                activity_kernels=pairing_kernels.activity,
+                sample_full_conformance=pairing_conformance.samples,
+                observed_full_conformance=pairing_conformance.observed,
             )
-            for pairing, remaining_time, conformance, gram, activity_gram in zip(
-                pairings,
-                remaining_times,
-                conformances,
-                signature_grams,
-                activity_grams,
-                strict=True,
+            for pairing, pairing_kernels, pairing_conformance in zip(
+                pairings, kernels, full_conformance, strict=True
             )
         ]
-
-
-def _completed_traces(pairings: Sequence[Pairing], alphabet: tuple[str, ...]) -> declarray.Traces:
-    """Each prefix completed by each of its suffixes, over the batch, as one encoded batch."""
-    # Every pairing's prefix codes, then its suffixes' codes, in one table.
-    table = np.concatenate(
-        [part for pairing in pairings for part in (pairing.prefix_codes, pairing.codes)]
-    )
-    prefix_lengths = np.fromiter((len(pairing.prefix_codes) for pairing in pairings), np.int64)
-    table_sizes = prefix_lengths + np.fromiter(
-        (len(pairing.codes) for pairing in pairings), np.int64
-    )
-    # [T] The pairing each completed trace belongs to, one trace per suffix.
-    trace_pairing = ragged.ids(ragged.offsets([pairing.num_suffixes for pairing in pairings]))
-    prefix_starts = ragged.offsets(table_sizes)[:-1][trace_pairing]
-    prefix_stops = prefix_starts + prefix_lengths[trace_pairing]
-    suffix_starts = prefix_stops + np.concatenate([pairing.offsets[:-1] for pairing in pairings])
-    suffix_stops = prefix_stops + np.concatenate([pairing.offsets[1:] for pairing in pairings])
-    # Each trace gathers its prefix's rows, then its suffix's rows.
-    rows, _ = ragged.gather(
-        starts=np.column_stack([prefix_starts, suffix_starts]).ravel(),
-        stops=np.column_stack([prefix_stops, suffix_stops]).ravel(),
-    )
-    lengths = (prefix_stops - prefix_starts) + (suffix_stops - suffix_starts)
-    return declarray.Traces(codes=table[rows], offsets=ragged.offsets(lengths), alphabet=alphabet)
-
-
-def _per_prefix(values: np.ndarray, pairings: Sequence[Pairing]) -> list[np.ndarray]:
-    """Split rows over the batch's completed traces into `[K + 1, ...]` rows per prefix."""
-    sizes = [pairing.num_suffixes for pairing in pairings]
-    return np.split(values, ragged.offsets(sizes)[1:-1])
 
 
 def _pit_noise(prefix_ref: log_lib.PrefixRef) -> float:

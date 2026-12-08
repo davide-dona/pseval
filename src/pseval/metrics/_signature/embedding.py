@@ -1,10 +1,8 @@
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Callable, Hashable, Sequence
 from typing import NamedTuple
 
 import numpy as np
-
-from pseval import _ragged as ragged
 
 # Factor applied to every path, so an activity step has length 1/2. Scaling a path by `s` scales
 # signature level `m` by `s**m`, so it sets which levels dominate the kernel: at 1/2, swapping two
@@ -13,20 +11,53 @@ from pseval import _ragged as ragged
 PATH_SCALE = 0.5
 
 
-@dataclasses.dataclass(frozen=True, eq=False)
-class Paths:
-    """Suffixes embedded as paths, each distinct suffix embedded once.
+class CodedSuffix(NamedTuple):
+    """A suffix with its activities coded by the vocabulary.
 
     Attributes:
-        points: `[N, 1 + alphabet]` float64 points of every distinct path, one path after another.
-        offsets: `[D + 1]` int64 point where each distinct path starts, then the past-the-end
-            point.
-        index: `[S]` int64 distinct path of each embedded suffix, in the order embedded.
+        codes: `[L]` int64 vocabulary code of each event.
+        minutes: `[L]` float64 non-negative minutes before each event.
     """
 
-    points: np.ndarray
-    offsets: np.ndarray
-    index: np.ndarray
+    codes: np.ndarray
+    minutes: np.ndarray
+
+
+class CodedPairing(NamedTuple):
+    """A prefix's samples and its observed suffix, coded by the vocabulary.
+
+    Attributes:
+        samples: The model's `K` samples.
+        observed: The suffix the log holds after the prefix.
+    """
+
+    samples: Sequence[CodedSuffix]
+    observed: CodedSuffix
+
+
+class PathPairing(NamedTuple):
+    """Where a prefix's samples and its observed suffix are in a table of distinct paths.
+
+    Attributes:
+        samples: `[K]` int64 distinct path of each sample.
+        observed: The distinct path of the observed suffix.
+    """
+
+    samples: np.ndarray
+    observed: int
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class Paths:
+    """Pairings of suffixes embedded as paths, each distinct suffix embedded once.
+
+    Attributes:
+        points: The `[N, 1 + alphabet]` float64 points of each distinct path.
+        pairings: The distinct paths of each pairing's samples and observed suffix.
+    """
+
+    points: list[np.ndarray]
+    pairings: list[PathPairing]
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -40,23 +71,6 @@ class SuffixPaths:
 
     joint: Paths
     activity: Paths
-
-
-class _Events(NamedTuple):
-    """The events of chosen suffixes, gathered one suffix after another.
-
-    Attributes:
-        rows: `[E]` int64 row of each event among the events of every suffix.
-        offsets: `[D + 1]` int64 event where each chosen suffix starts, then the past-the-end
-            event.
-        path: `[E]` int64 chosen suffix each event belongs to.
-        position: `[E]` int64 position of each event in its suffix.
-    """
-
-    rows: np.ndarray
-    offsets: np.ndarray
-    path: np.ndarray
-    position: np.ndarray
 
 
 @dataclasses.dataclass(frozen=True)
@@ -79,173 +93,95 @@ class PathEmbedding:
     time_scale: float
     alphabet: int
 
-    def embed(self, codes: np.ndarray, minutes: np.ndarray, offsets: np.ndarray) -> SuffixPaths:
-        """Embed suffixes as paths of their times and activity counts, and of their activity
-        counts alone.
+    def embed(self, pairings: Sequence[CodedPairing]) -> SuffixPaths:
+        """Embed the suffixes of each pairing as paths of their times and activity counts, and of
+        their activity counts alone.
 
         Args:
-            codes: `[E]` vocabulary code of each event of every suffix, each in `[0, alphabet)`.
-            minutes: `[E]` nonnegative minutes before each event.
-            offsets: `[S + 1]` event where each suffix starts, then the past-the-end event.
+            pairings: The samples and observed suffix of each prefix, every code in
+                `[0, alphabet)`.
 
         Returns:
             SuffixPaths: The suffixes as joint paths and as activity paths.
         """
-        # Float64, so each suffix is keyed by the bit patterns of its minutes' float64 values.
-        minutes = np.asarray(minutes, dtype=np.float64)
-        joint_first, joint_index = _distinct(
-            offsets=offsets, columns=[codes, minutes.view(np.int64)]
+        joint = _distinct(
+            pairings=pairings,
+            key=lambda suffix: (suffix.codes.tobytes(), suffix.minutes.tobytes()),
+            embed=self._joint_path,
         )
-        joint = _gather(offsets=offsets, first=joint_first)
-        # Equal suffixes have equal activities, so only one suffix of each joint path is compared.
-        activity_first, representative_index = _distinct(
-            offsets=joint.offsets, columns=[codes[joint.rows]]
+        activity = _distinct(
+            pairings=pairings,
+            key=lambda suffix: suffix.codes.tobytes(),
+            embed=self._activity_path,
         )
-        activity = _gather(offsets=offsets, first=joint_first[activity_first])
-        return SuffixPaths(
-            joint=self._joint_paths(events=joint, codes=codes, minutes=minutes, index=joint_index),
-            activity=self._activity_paths(
-                events=activity, codes=codes, index=representative_index[joint_index]
-            ),
-        )
+        return SuffixPaths(joint=joint, activity=activity)
 
-    def _joint_paths(
-        self, events: _Events, codes: np.ndarray, minutes: np.ndarray, index: np.ndarray
-    ) -> Paths:
-        """Embed distinct suffixes as paths of their times and activity counts.
-
-        Args:
-            events: The events of each distinct suffix.
-            codes: `[E]` vocabulary code of each event of every suffix.
-            minutes: `[E]` float64 minutes before each event.
-            index: `[S]` distinct suffix of each embedded suffix.
+    def _joint_path(self, suffix: CodedSuffix) -> np.ndarray:
+        """Embed a suffix as a path of its times and activity counts.
 
         Returns:
-            Paths: Each distinct suffix of `L` events as `[2L + 1, 1 + alphabet]` points scaled by
+            np.ndarray: For a suffix of `L` events, `[2L + 1, 1 + alphabet]` points scaled by
             `PATH_SCALE`: the origin, then for each event its point after the time step and its
             point after the activity step.
         """
-        codes, minutes, lengths = codes[events.rows], minutes[events.rows], np.diff(events.offsets)
-        # Summed along padded rows, each suffix's times add up exactly as on their own.
-        steps = np.zeros((len(lengths), lengths.max(initial=0)))
-        steps[events.path, events.position] = np.log1p(minutes)
-        tau = self.time_scale * np.cumsum(steps, axis=1)[events.path, events.position]  # [E]
-        point_offsets = ragged.offsets(2 * lengths + 1)
-        time_rows = point_offsets[events.path] + 1 + 2 * events.position  # [E] after the time step
-        # Column-major, so the counts accumulate along contiguous memory.
-        points = np.zeros((point_offsets[-1], 1 + self.alphabet), order='F')
-        points[time_rows, 0] = tau
-        points[time_rows + 1, 0] = tau
-        _accumulate_counts(
-            counts=points[:, 1:],
-            codes=codes,
-            rows=time_rows + 1,
-            paths=events.path,
-            offsets=point_offsets,
-        )
+        length = len(suffix.codes)
+        tau = self.time_scale * np.cumsum(np.log1p(suffix.minutes))  # [L]
+        points = np.zeros((2 * length + 1, 1 + self.alphabet))
+        points[1::2, 0] = tau
+        points[2::2, 0] = tau
+        points[2 + 2 * np.arange(length), 1 + suffix.codes] = 1.0
+        # The counts are integers, so every running sum is exact.
+        np.cumsum(points[:, 1:], axis=0, out=points[:, 1:])
         points *= PATH_SCALE
-        return Paths(points=points, offsets=point_offsets, index=index)
+        return points
 
-    def _activity_paths(self, events: _Events, codes: np.ndarray, index: np.ndarray) -> Paths:
-        """Embed distinct activity sequences as paths of their activity counts alone.
-
-        Args:
-            events: The events of each distinct activity sequence.
-            codes: `[E]` vocabulary code of each event of every suffix.
-            index: `[S]` distinct activity sequence of each embedded suffix.
+    def _activity_path(self, suffix: CodedSuffix) -> np.ndarray:
+        """Embed a suffix as a path of its activity counts alone.
 
         Returns:
-            Paths: Each distinct activity sequence of `L` events as `[L + 1, 1 + alphabet]`
-            points scaled by `PATH_SCALE`: the origin, then the point after each activity step,
-            all with a zero time coordinate.
+            np.ndarray: For a suffix of `L` events, `[L + 1, 1 + alphabet]` points scaled by
+            `PATH_SCALE`: the origin, then the point after each activity step, all with a zero
+            time coordinate.
         """
-        point_offsets = ragged.offsets(np.diff(events.offsets) + 1)
-        # Column-major, so the counts accumulate along contiguous memory.
-        points = np.zeros((point_offsets[-1], 1 + self.alphabet), order='F')
-        _accumulate_counts(
-            counts=points[:, 1:],
-            codes=codes[events.rows],
-            rows=point_offsets[events.path] + 1 + events.position,
-            paths=events.path,
-            offsets=point_offsets,
-        )
+        length = len(suffix.codes)
+        points = np.zeros((length + 1, 1 + self.alphabet))
+        points[1 + np.arange(length), 1 + suffix.codes] = 1.0
+        np.cumsum(points[:, 1:], axis=0, out=points[:, 1:])
         points *= PATH_SCALE
-        return Paths(points=points, offsets=point_offsets, index=index)
+        return points
 
 
-def _gather(offsets: np.ndarray, first: np.ndarray) -> _Events:
-    """Gather the events of chosen suffixes.
+def _distinct(
+    pairings: Sequence[CodedPairing],
+    key: Callable[[CodedSuffix], Hashable],
+    embed: Callable[[CodedSuffix], np.ndarray],
+) -> Paths:
+    """Embed every distinct suffix of the pairings once.
 
     Args:
-        offsets: `[S + 1]` event where each suffix starts, then the past-the-end event.
-        first: `[D]` the suffixes to gather, in order.
+        pairings: The samples and observed suffix of each prefix.
+        key: The value two suffixes share exactly when they embed as the same path.
+        embed: Embeds one suffix as a path.
 
     Returns:
-        _Events: The events of each chosen suffix, one suffix after another.
+        Paths: The path of each distinct suffix, in order of first occurrence, and the distinct
+        paths of each pairing.
     """
-    rows, event_offsets = ragged.gather(starts=offsets[:-1][first], stops=offsets[1:][first])
-    return _Events(
-        rows=rows,
-        offsets=event_offsets,
-        path=ragged.ids(event_offsets),
-        position=ragged.positions(event_offsets),
-    )
+    positions: dict[Hashable, int] = {}
+    points: list[np.ndarray] = []
 
+    def position(suffix: CodedSuffix) -> int:
+        suffix_key = key(suffix)
+        if suffix_key not in positions:
+            positions[suffix_key] = len(points)
+            points.append(embed(suffix))
+        return positions[suffix_key]
 
-def _distinct(offsets: np.ndarray, columns: Sequence[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-    """Find the distinct suffixes, those that differ in length or in a column at some event.
-
-    Args:
-        offsets: `[S + 1]` event where each suffix starts, then the past-the-end event.
-        columns: `[E]` int64 arrays whose values at each event together make up the suffixes.
-
-    Returns:
-        tuple[np.ndarray, np.ndarray]: `[D]` the first suffix of each distinct one, and `[S]` the
-        distinct suffix of each suffix.
-    """
-    lengths = np.diff(offsets)
-    index = np.empty(len(lengths), dtype=np.int64)
-    firsts = [np.zeros(0, dtype=np.int64)]
-    num_distinct = 0
-    # Suffixes of different lengths always differ, so each length is deduplicated on its own,
-    # without padding.
-    for length in np.unique(lengths).tolist():
-        members = np.flatnonzero(lengths == length)  # [M]
-        rows = offsets[:-1][members, None] + np.arange(length)  # [M, L]
-        # Led by the length, so the key of an empty suffix still holds a value.
-        keys = np.column_stack([lengths[members], *(column[rows] for column in columns)])
-        # [M, 1 + C * L] -> [M], each key row as one opaque value, so rows sort and compare as
-        # raw bytes.
-        keys = keys.view(np.dtype((np.void, keys.shape[1] * keys.itemsize))).ravel()
-        _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
-        index[members] = num_distinct + inverse
-        firsts.append(members[first])
-        num_distinct += len(first)
-    return np.concatenate(firsts), index
-
-
-def _accumulate_counts(
-    counts: np.ndarray,
-    codes: np.ndarray,
-    rows: np.ndarray,
-    paths: np.ndarray,
-    offsets: np.ndarray,
-) -> None:
-    """Write how often each activity has occurred at every point of every path, in place.
-
-    Args:
-        counts: `[N, alphabet]` zeros, overwritten with each path's running activity counts, zero
-            at its origin.
-        codes: `[E]` the activity of each step.
-        rows: `[E]` the point each step reaches.
-        paths: `[E]` the path of each step.
-        offsets: `[D + 1]` point where each path starts, at its origin, then the past-the-end
-            point.
-    """
-    num_paths, alphabet = len(offsets) - 1, counts.shape[1]
-    counts[rows, codes] = 1.0
-    # Each origin takes back the previous path's totals, so one running sum over every path
-    # restarts at zero on each. The counts are integers, so every sum is exact.
-    totals = np.bincount(paths * alphabet + codes, minlength=num_paths * alphabet)
-    counts[offsets[1:-1]] = -totals.reshape(num_paths, alphabet)[:-1]
-    np.cumsum(counts, axis=0, out=counts)
+    path_pairings = [
+        PathPairing(
+            samples=np.fromiter(map(position, pairing.samples), np.int64, len(pairing.samples)),
+            observed=position(pairing.observed),
+        )
+        for pairing in pairings
+    ]
+    return Paths(points=points, pairings=path_pairings)

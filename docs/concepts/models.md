@@ -11,19 +11,16 @@ A model may learn from `task.train` and select itself on `task.validation`, both
 `pseval.Log` objects. The test split is never handed to a model whole: `pseval.generate` passes
 it only the prefixes it is asked about, never an event past a prefix's last.
 
-A `Log` holds two tables:
+`log.cases` holds the log's cases, each a `pseval.Case`, in the order of case start. A case
+holds:
 
-- `log.cases()` has one row per case, in the order of case start: `case_id`, `case_start` (the
-  timestamp of the case's first event), and the case attributes the recipe names in
-  `Source.case_columns`.
-- `log.events()` has one row per event, each case's events consecutive and in time order:
-  `activity`, `resource`, `inter_event_minutes`, and every other column of the original log. It
-  holds no `case_id` and no timestamp (see [Tasks](tasks.md#what-a-task-holds) for how an
-  event's time is recovered).
+- `case_id`, and `case_start`, the naive UTC timestamp of its first event;
+- `activities`, `resources`, and `inter_event_minutes`, one array each in time order. An event
+  holds no timestamp (see [Tasks](tasks.md#what-a-task-holds) for how its time is recovered);
+- `attributes`, the case attributes the recipe names in `Source.case_columns`, by name;
+- `event_attributes`, every other column of the original log, by name, one array each.
 
-`log.case_offsets()` links them: the events of case `i` are the rows `case_offsets()[i]` to
-`case_offsets()[i + 1]` of `events()`. `log.activities()` and `log.inter_event_minutes()` return
-the two event columns every model uses as arrays in the same row order.
+`len(case)` is its number of events. The arrays are read-only.
 
 `task.max_suffix_length` is the most events one sample may hold. It is the longest suffix of a
 train case (see [Protocol](protocol.md#what-is-fitted-on-train)), so a model that ends samples on
@@ -32,13 +29,12 @@ its own rarely reaches it.
 ## The `sample` method
 
 ```python
-def sample(self, prefixes: pseval.PrefixBatch, num_samples: int) -> list[pseval.Forecast]: ...
+def sample(self, prefixes: Sequence[pseval.Prefix], num_samples: int) -> list[pseval.Forecast]: ...
 ```
 
-`prefixes` holds a batch of observed prefixes. `prefixes.prefix_refs[i]` names prefix `i`, a
-`pseval.PrefixRef` holding its `case_id` and `length`. `prefixes.cases.iloc[i]` is its case row,
-with the columns of `log.cases()`, and `prefixes[i]` returns its events as a DataFrame with the
-columns of `log.events()`.
+`prefixes` holds a batch of observed prefixes. A `pseval.Prefix` is a `Case` cut after its
+first events: it holds the case's id, start, and attributes, and only the events up to its last.
+`pseval.PrefixRef.of(prefix)` names it by its `case_id` and `length`.
 
 The method returns one `pseval.Forecast` per prefix, in batch order, each holding exactly
 `num_samples` samples. A sample is a sequence of activity names, each with the minutes elapsed
@@ -52,10 +48,13 @@ build it.
 
 Two constructors cover the usual sampler shapes:
 
-- `pseval.Forecast.from_suffixes(prefix_ref, suffixes)` gathers separately built
-  `pseval.Suffix(activities, inter_event_minutes)` samples.
+- `pseval.Forecast(prefix_ref, suffixes)` takes separately built
+  `pseval.PredictedSuffix(activities, inter_event_minutes)` samples.
 - `pseval.Forecast.from_padded(prefix_ref, activities, inter_event_minutes, lengths)` takes
   `[K, L]` padded arrays from a batched sampler, with `lengths[k]` events kept in row `k`.
+
+`PredictedSuffix` is another name for `pseval.Suffix`, the type of an observed suffix too: the
+name says the suffix was sampled by a model rather than read from the log.
 
 Both accept `truncated`, one flag per sample, for samples the model closed at the length cap
 without ending them, which the

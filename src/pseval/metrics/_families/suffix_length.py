@@ -7,8 +7,8 @@ from pseval.metrics import _scoring_rules as scoring_rules
 
 def _lengths(inputs: inputs_lib.MetricInputs) -> tuple[np.ndarray, float]:
     """`[K]` float64 length of each sample, and the length of the observed suffix."""
-    suffix_lengths = inputs.pairing.lengths.astype(np.float64)  # [K + 1], observed last
-    return suffix_lengths[:-1], float(suffix_lengths[-1])
+    pairing = inputs.pairing
+    return pairing.forecast.lengths.astype(np.float64), float(len(pairing.observed))
 
 
 class SuffixLengthCrps(metrics_base.Metric):
@@ -56,4 +56,4 @@ class TruncatedSampleRate(metrics_base.Metric):
 
     @staticmethod
     def compute(inputs: inputs_lib.MetricInputs) -> float:
-        return float(inputs.pairing.truncated.mean())
+        return float(inputs.pairing.forecast.truncated.mean())

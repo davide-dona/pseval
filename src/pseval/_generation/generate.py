@@ -33,12 +33,14 @@ def generate(
 
     Raises:
         ValueError: If `num_samples` is below two, or if the model returns a forecast for another
-            prefix, with another sample count, or with a sample longer than the task's
-            `max_suffix_length`. Any earlier file at `path` is left as it was.
+            prefix, with another sample count, with a sample longer than the task's
+            `max_suffix_length`, or with a sample whose inter-event times are not one finite,
+            non-negative time per activity. Any earlier file at `path` is left as it was.
     """
     path = pathlib.Path(path)
     provenance = provenance_lib.Provenance(model=model_name, task=task.digest)
 
+    # Read the test split and sample suffixes in batches.
     test = task_lib.read_test_split(task)
     batches = sampling.forecast_batches(
         model=model,
@@ -47,7 +49,8 @@ def generate(
         max_suffix_length=task.max_suffix_length,
         batch_size=batch_size,
     )
-
+    # forecast_batches is a generator, so we can write the file as we go,
+    # without holding all forecasts in memory.
     with generation_store.GenerationsWriter(path=path, provenance=provenance) as writer:
         for batch in tqdm.tqdm(
             batches,

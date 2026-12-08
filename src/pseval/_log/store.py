@@ -1,62 +1,37 @@
 import pathlib
-from collections.abc import Iterable
+from collections.abc import Mapping, Sequence
+from typing import Any
 
+import numpy as np
+import pandas as pd
 import pyarrow as pa
-import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from pseval import _ragged as ragged
+from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 
-# The columns holding each case's shortest and longest scored prefix lengths, after `case_id`.
-_SHORTEST_PREFIX_LENGTH = 'shortest_prefix_length'
-_LONGEST_PREFIX_LENGTH = 'longest_prefix_length'
-# The last column, holding each case's events as a list of structs, one per event.
-_EVENTS = 'events'
-
-
-def check_case_columns(columns: Iterable[str]) -> None:
-    """Refuse case columns that take the name of a column the log format adds.
-
-    Args:
-        columns: The case columns of a log.
-
-    Raises:
-        ValueError: If a case column is named `shortest_prefix_length`, `longest_prefix_length`,
-            or `events`.
-    """
-    reserved = sorted(
-        {_SHORTEST_PREFIX_LENGTH, _LONGEST_PREFIX_LENGTH, _EVENTS}.intersection(columns)
-    )
-    if reserved:
-        raise ValueError(f'The case columns {reserved} are reserved by the log format')
+# The columns of every log file, one row per case, first and in this order. The case
+# attributes follow as an `attributes` struct, and the event attributes as an `event_attributes`
+# struct of lists, each only when the log holds some, since Parquet stores no empty struct.
+_FIELDS = [
+    ('case_id', pa.large_string()),
+    ('shortest_prefix_length', pa.int64()),
+    ('longest_prefix_length', pa.int64()),
+    ('case_start', pa.timestamp('ns')),
+    ('activities', pa.list_(pa.string())),
+    ('resources', pa.list_(pa.string())),
+    ('inter_event_minutes', pa.list_(pa.float64())),
+]
 
 
 def write(log: log_lib.Log, path: pathlib.Path) -> None:
     """Write a log, one row per case in log order.
 
-    The row holds the case's columns, its shortest and longest scored prefix lengths after
-    `case_id`, and last its events as a list of structs.
-
     Args:
-        log: The log.
+        log: The log, holding at least one case.
         path: Destination file.
     """
-    cases = log.cases()
-    events = pa.Table.from_pandas(log.events(), preserve_index=False).to_struct_array()
-    nested = pa.LargeListArray.from_arrays(
-        pa.array(log.case_offsets(), pa.int64()), events.combine_chunks()
-    )
-    table = pa.Table.from_pandas(cases, preserve_index=False)
-    table = table.add_column(
-        1, _SHORTEST_PREFIX_LENGTH, pa.array(log.shortest_prefix_lengths(), pa.int64())
-    )
-    table = table.add_column(
-        2, _LONGEST_PREFIX_LENGTH, pa.array(log.longest_prefix_lengths(), pa.int64())
-    )
-    # The pandas metadata describes the case frame alone, not the file.
-    table = table.append_column(_EVENTS, nested).replace_schema_metadata()
-    pq.write_table(table, path)
+    pq.write_table(_encode(log), path)
 
 
 def read(path: pathlib.Path) -> log_lib.Log:
@@ -66,16 +41,99 @@ def read(path: pathlib.Path) -> log_lib.Log:
         path: The log file.
 
     Returns:
-        log_lib.Log: The log's cases, events, and scored prefixes.
+        log_lib.Log: The log's cases and scored prefixes.
     """
-    table = pq.read_table(path)
-    nested = table.column(_EVENTS).combine_chunks()
-    return log_lib.Log(
-        cases=table.drop_columns(
-            [_SHORTEST_PREFIX_LENGTH, _LONGEST_PREFIX_LENGTH, _EVENTS]
-        ).to_pandas(),
-        events=pa.Table.from_struct_array(pc.list_flatten(nested)).to_pandas(),
-        case_offsets=ragged.offsets(pc.list_value_length(nested).to_numpy()),
-        shortest_prefix_lengths=table.column(_SHORTEST_PREFIX_LENGTH).to_numpy(),
-        longest_prefix_lengths=table.column(_LONGEST_PREFIX_LENGTH).to_numpy(),
+    return _decode(pq.read_table(path))
+
+
+def _encode(log: log_lib.Log) -> pa.Table:
+    """Turn a log into a log file table, one row per case.
+
+    Each column goes straight from its arrays to Arrow, a NaN becoming a missing value, since
+    pandas marks a missing text with one.
+    """
+    cases = log.cases
+    scored = [log.scored_prefix_lengths[case.case_id] for case in cases]
+    values = {
+        'case_id': [case.case_id for case in cases],
+        'shortest_prefix_length': [lengths.start for lengths in scored],
+        'longest_prefix_length': [lengths.stop - 1 for lengths in scored],
+        'case_start': [case.case_start for case in cases],
+        'activities': [case.activities for case in cases],
+        'resources': [case.resources for case in cases],
+        'inter_event_minutes': [case.inter_event_minutes for case in cases],
+    }
+    columns = {
+        name: pa.array(values[name], type=type_, from_pandas=True) for name, type_ in _FIELDS
+    }
+    if cases[0].attributes:
+        columns['attributes'] = _struct([case.attributes for case in cases])
+    if cases[0].event_attributes:
+        columns['event_attributes'] = _struct([case.event_attributes for case in cases])
+    return pa.table(columns)
+
+
+def _decode(table: pa.Table) -> log_lib.Log:
+    """Turn log file rows back into a log, as `_encode` wrote it.
+
+    Each event column comes back as one numpy array per case, keeping its type, None marking a
+    missing text.
+    """
+    events = {
+        name: _per_case(table.column(name).combine_chunks())
+        for name in ('activities', 'resources', 'inter_event_minutes')
+    }
+    attributes = (
+        table.column('attributes').to_pylist()
+        if 'attributes' in table.column_names
+        else [{}] * table.num_rows
     )
+    event_attributes = {}
+    if 'event_attributes' in table.column_names:
+        struct = table.column('event_attributes').combine_chunks()
+        event_attributes = {
+            field.name: _per_case(struct.field(field.name)) for field in struct.type
+        }
+    cases = [
+        case_lib.Case(
+            case_id=case_lib.CaseId(case_id),
+            case_start=pd.Timestamp(case_start),
+            activities=events['activities'][index],
+            resources=events['resources'][index],
+            inter_event_minutes=events['inter_event_minutes'][index],
+            attributes=attributes[index],
+            event_attributes={name: column[index] for name, column in event_attributes.items()},
+        )
+        for index, (case_id, case_start) in enumerate(
+            zip(
+                table.column('case_id').to_pylist(),
+                table.column('case_start').to_pylist(),
+                strict=True,
+            )
+        )
+    ]
+    scored = zip(
+        table.column('shortest_prefix_length').to_pylist(),
+        table.column('longest_prefix_length').to_pylist(),
+        strict=True,
+    )
+    return log_lib.Log(
+        cases=cases,
+        scored_prefix_lengths={
+            case.case_id: range(shortest, longest + 1)
+            for case, (shortest, longest) in zip(cases, scored, strict=True)
+        },
+    )
+
+
+def _struct(rows: Sequence[Mapping[str, Any]]) -> pa.StructArray:
+    """One struct column, a field per key of the rows, which all share the same keys."""
+    names = list(rows[0])
+    return pa.StructArray.from_arrays(
+        [pa.array([row[name] for row in rows], from_pandas=True) for name in names], names=names
+    )
+
+
+def _per_case(column: pa.Array) -> np.ndarray:
+    """A list column as an object array holding one numpy array per case."""
+    return column.to_numpy(zero_copy_only=False)

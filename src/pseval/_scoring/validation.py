@@ -31,8 +31,9 @@ def validate(
 
     Raises:
         ValueError: If `num_samples` is below two, or if the model returns a forecast for another
-            prefix, with another sample count, or with a sample longer than the task's
-            `max_suffix_length`.
+            prefix, with another sample count, with a sample longer than the task's
+            `max_suffix_length`, or with a sample whose inter-event times are not one finite,
+            non-negative time per activity.
     """
     device = torch.device(device)
     log = task.validation

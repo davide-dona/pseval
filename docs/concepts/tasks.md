@@ -51,14 +51,15 @@ Every split stores one row per case, in the order of case start, with the same c
 | `case_id` | The case's id. |
 | `shortest_prefix_length` | The length of the case's shortest scored prefix (see [Protocol](protocol.md#scored-prefixes)). |
 | `longest_prefix_length` | The length of the case's longest scored prefix. |
-| `case_start` | The timestamp of the case's first event. |
-| The recipe's case columns | The case attributes, under their original names. |
-| `events` | The case's events in time order, a list of structs holding `activity`, `resource`, `inter_event_minutes`, and the other columns of the original log. |
+| `case_start` | The naive UTC timestamp of the case's first event. |
+| `activities`, `resources`, `inter_event_minutes` | The case's events in time order, one list each. A missing resource is null. |
+| `attributes` | The recipe's case columns, a struct under their original names. Absent when the recipe names none. |
+| `event_attributes` | Every other column of the original log, a struct holding one list per column under its original name. Absent when the log holds none. |
 
 Events hold no timestamp: an event's time is its case's `case_start` plus the inter-event minutes
 up to and including it.
 
-`pseval.Log` reads a split as a table of cases and a table of events: see
+`pseval.Log` reads a split as its cases, each a `pseval.Case` holding its events: see
 [Models](models.md#what-a-model-reads).
 
 `task.digest` is a hash of every file of the task. Two tasks with the same digest hold the same

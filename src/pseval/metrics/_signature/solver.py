@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import numpy as np
 import pysiglib
 import torch
@@ -10,8 +12,7 @@ CHUNK_CELLS = 1 << 26
 
 
 def pair_kernels(
-    points: np.ndarray,
-    offsets: np.ndarray,
+    paths: Sequence[np.ndarray],
     left: np.ndarray,
     right: np.ndarray,
     *,
@@ -25,8 +26,7 @@ def pair_kernels(
     increments and leaves the kernel unchanged.
 
     Args:
-        points: `[N, C]` points of every path, one path after another.
-        offsets: `[D + 1]` point where each path starts, then the past-the-end point.
+        paths: The `[N, C]` points of each path.
         left: `[P]` index of each pair's first path.
         right: `[P]` index of each pair's second path.
         device: The device the solver runs on.
@@ -34,13 +34,17 @@ def pair_kernels(
     Returns:
         `[P]` float64 kernel values in pair order.
     """
-    sizes, starts = np.diff(offsets), offsets[:-1]
-    points = torch.from_numpy(points).to(device, torch.float64)
+    # pySigLib reads one padded tensor per call, so the paths are held as one table of points,
+    # path `d` being its `sizes[d]` rows from `starts[d]`, and each chunk is gathered from it.
+    sizes = np.fromiter(map(len, paths), np.int64, len(paths))
+    starts = np.cumsum(sizes) - sizes
+    points = torch.from_numpy(np.concatenate(paths)).to(device, torch.float64)
 
     def padded(chosen: np.ndarray) -> torch.Tensor:
         width = np.arange(sizes[chosen].max())
-        offsets = np.minimum(width[None, :], sizes[chosen, None] - 1)  # [B, width]
-        return points[torch.from_numpy(starts[chosen, None] + offsets).to(device)]
+        # [B, width] The row of each path read at each step, its last repeated past its end.
+        positions = np.minimum(width[None, :], sizes[chosen, None] - 1)
+        return points[torch.from_numpy(starts[chosen, None] + positions).to(device)]
 
     swap = sizes[left] < sizes[right]
     long, short = np.where(swap, right, left), np.where(swap, left, right)

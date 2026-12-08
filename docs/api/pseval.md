@@ -6,8 +6,10 @@ write a model, evaluate it, and read the results. Every path argument takes a `s
 
 - Tasks: [`Task`](#task), [`Recipe`](#recipe), [`Source`](#source), [`Protocol`](#protocol),
   [`Vocabulary`](#vocabulary)
-- Logs: [`Log`](#log), [`PrefixRef`](#prefixref), [`PrefixBatch`](#prefixbatch)
-- Models: [`SuffixModel`](#suffixmodel), [`Forecast`](#forecast), [`Suffix`](#suffix)
+- Logs: [`Log`](#log), [`Case`](#case), [`Prefix`](#prefix), [`PrefixRef`](#prefixref),
+  [`Suffix`](#suffix)
+- Models: [`SuffixModel`](#suffixmodel), [`Forecast`](#forecast),
+  [`PredictedSuffix`](#predictedsuffix)
 - Evaluation: [`validate`](#validate), [`generate`](#generate), [`score`](#score),
   [`Summary`](#summary)
 - Results: [`GenerationsReader`](#generationsreader), [`Scores`](#scores),
@@ -109,94 +111,50 @@ A frozen dataclass: the activity names scoring tells apart, read off the train s
 
 ### `Log`
 
-A split: a table of cases, a table of events, and the prefixes scored on it. See
-[Models](../concepts/models.md#what-a-model-reads) for the columns of each table.
+A split: its cases and the prefixes scored on it. See
+[Models](../concepts/models.md#what-a-model-reads).
 
-| Method | Returns |
+| Member | Returns |
 | --- | --- |
-| `cases()` | `pd.DataFrame`, a copy of the cases, one row per case in order of case start. |
-| `events()` | `pd.DataFrame`, a copy of the events, each case's rows consecutive and in time order. |
-| `case_offsets()` | `[cases + 1]` int64 array: the row of `events()` where each case starts, then the past-the-end row. |
-| `activities()` | `[events]` array: the activity name of every event. |
-| `inter_event_minutes()` | `[events]` float64 array: the minutes before every event. |
-| `shortest_prefix_lengths()` | `[cases]` int64 array: the length of each case's shortest scored prefix. |
-| `longest_prefix_lengths()` | `[cases]` int64 array: the length of each case's longest scored prefix. |
+| `cases` | `tuple[Case, ...]`, the cases in order of case start. |
+| `len(log)` | `int`, the number of cases. |
+| `scored_prefix_lengths` | `Mapping[str, range]`: the lengths of each case's scored prefixes, by case id, in log order. A range is empty when its case scores no prefix. |
 | `prefix_refs()` | `list[PrefixRef]`: the scored prefixes, in log order. |
-| `batch(prefix_refs)` | `PrefixBatch`: the events of the given prefixes of this log, nothing past each prefix's last. |
-| `prefix_rows(prefix_refs)` | `(case_starts, suffix_starts, case_stops)`, each a `[prefixes]` int64 array: for each given prefix, the first row of its case, the first row of its observed suffix, and the past-the-end row of its case in `events()`. |
-| `suffix_rows()` | `(starts, stops)`, each a `[prefixes]` int64 array: the first and past-the-end row in `events()` of the suffix of every scored prefix, in the order of `prefix_refs()`. |
+| `prefix(prefix_ref)` | `Prefix`: the given prefix of this log, nothing past its last event. |
+| `suffix(prefix_ref)` | `Suffix`: the observed events of the prefix's case after it. |
+
+### `Case`
+
+A frozen dataclass: one case and its events, in time order. `len(case)` is its number of events.
+
+| Member | Type | Holds |
+| --- | --- | --- |
+| `case_id` | `str` | The case's id, unique within its log. |
+| `case_start` | `pd.Timestamp` | The naive UTC timestamp of the case's first event. |
+| `activities` | `np.ndarray` | `[L]` the activity name of each event. |
+| `resources` | `np.ndarray` | `[L]` the resource of each event, None where the original log gives none. |
+| `inter_event_minutes` | `np.ndarray` | `[L]` float64 minutes before each event, zero at the first. |
+| `attributes` | `Mapping[str, Any]` | The recipe's case columns, by name. |
+| `event_attributes` | `Mapping[str, np.ndarray]` | Every other column of the original log by name, each `[L]`. |
+
+Every array is read-only.
+| `prefix(length)` | `Prefix` | The first `length` events, copied, with the case's id, start, and attributes. |
+| `suffix(length)` | `Suffix` | The events after the first `length`. |
+
+### `Prefix`
+
+Another name for `Case`: the first events of a case, everything a model may see when it continues
+it. A model receives prefixes in `SuffixModel.sample`.
 
 ### `PrefixRef`
 
 A frozen dataclass naming one prefix without holding its events: the first `length` events of
-case `case_id`.
+case `case_id`. `PrefixRef.of(prefix)` names a `Prefix`.
 
 | Field | Type |
 | --- | --- |
 | `case_id` | `str` |
 | `length` | `int` |
-
-### `PrefixBatch`
-
-A frozen dataclass: the observed prefixes handed to a model's `sample`. `len(batch)` is the number
-of prefixes, and `batch[i]` returns the events of prefix `i` as a DataFrame.
-
-| Field | Type | Holds |
-| --- | --- | --- |
-| `prefix_refs` | `tuple[PrefixRef, ...]` | The prefixes, in the order the model must answer them. |
-| `cases` | `pd.DataFrame` | The case row of each prefix, with the columns of `Log.cases()`. |
-| `events` | `pd.DataFrame` | The events of every prefix, one prefix after another, with the columns of `Log.events()`. |
-| `prefix_offsets` | `np.ndarray` | `[prefixes + 1]` int64: the row of `events` where each prefix starts, then the past-the-end row. |
-
-## Models
-
-### `SuffixModel`
-
-A runtime-checkable protocol for type annotations and `isinstance` checks; a model need not
-subclass it. See [Models](../concepts/models.md#the-sample-method).
-
-```python
-def sample(self, prefixes: PrefixBatch, num_samples: int) -> list[Forecast]: ...
-```
-
-Forecast `i` answers `prefixes.prefix_refs[i]` with `num_samples` samples.
-
-### `Forecast`
-
-A frozen dataclass: a model's samples for one prefix, every sample's events stored one after
-another. See [Models](../concepts/models.md#building-a-forecast).
-
-```python
-Forecast.from_suffixes(
-    prefix_ref: PrefixRef,
-    suffixes: Sequence[Suffix],
-    truncated: Sequence[bool] | np.ndarray | None = None,
-) -> Forecast
-Forecast.from_padded(
-    prefix_ref: PrefixRef,
-    activities: np.ndarray,
-    inter_event_minutes: np.ndarray,
-    lengths: np.ndarray,
-    truncated: np.ndarray | None = None,
-) -> Forecast
-```
-
-`from_suffixes` gathers separately built samples. `from_padded` takes `[K, L]` padded activity
-names and minutes and `[K]` lengths, and raises `ValueError` if the shapes disagree or a length
-lies outside `[0, L]`. In both, `truncated` holds one flag per sample the model closed at the
-length cap without ending it, and `None` means no sample was.
-
-| Member | Type | Holds |
-| --- | --- | --- |
-| `prefix_ref` | `PrefixRef` | The prefix the samples continue. |
-| `activities` | `np.ndarray` | `[E]` activity names of every event of every sample, sample after sample. |
-| `inter_event_minutes` | `np.ndarray` | `[E]` float64 minutes before each event. |
-| `offsets` | `np.ndarray` | `[K + 1]` int64: the event where each sample starts, then the past-the-end event. |
-| `truncated` | `np.ndarray` | `[K]` bool: whether each sample was closed at the length cap. |
-| `lengths` | `np.ndarray` | `[K]` int64: how many events each sample holds. |
-
-`len(forecast)` is the number of samples, `forecast[k]` returns sample `k` as a `Suffix`, and
-iterating a forecast yields its samples in order.
 
 ### `Suffix`
 
@@ -207,8 +165,61 @@ Suffix(activities: Sequence[str] | np.ndarray, inter_event_minutes: Sequence[flo
 ```
 
 `activities` holds the `[L]` activity names, and `inter_event_minutes` the `[L]` minutes before
-each event, the first counted from the prefix's last event. It raises `ValueError` if the two
-lengths differ or a time is negative or not finite.
+each event, the first counted from the prefix's last event. `validate` and `generate` refuse a
+sampled suffix whose two lengths differ or whose times are negative or not finite.
+
+## Models
+
+### `SuffixModel`
+
+A runtime-checkable protocol for type annotations and `isinstance` checks; a model need not
+subclass it. See [Models](../concepts/models.md#the-sample-method).
+
+```python
+def sample(self, prefixes: Sequence[Prefix], num_samples: int) -> list[Forecast]: ...
+```
+
+Forecast `i` answers `prefixes[i]`, named by `PrefixRef.of(prefixes[i])`, with `num_samples`
+samples.
+
+### `Forecast`
+
+A frozen dataclass: a model's samples for one prefix. See
+[Models](../concepts/models.md#building-a-forecast).
+
+```python
+Forecast(
+    prefix_ref: PrefixRef,
+    suffixes: Sequence[PredictedSuffix],
+    truncated: Sequence[bool] | np.ndarray | None = None,
+)
+Forecast.from_padded(
+    prefix_ref: PrefixRef,
+    activities: np.ndarray,
+    inter_event_minutes: np.ndarray,
+    lengths: np.ndarray,
+    truncated: np.ndarray | None = None,
+) -> Forecast
+```
+
+The constructor takes separately built samples. `from_padded` takes `[K, L]` padded activity
+names and minutes and `[K]` lengths, and raises `ValueError` if the shapes disagree or a length
+lies outside `[0, L]`. In both, `truncated` holds one flag per sample the model closed at the
+length cap without ending it, and `None` means no sample was.
+
+| Member | Type | Holds |
+| --- | --- | --- |
+| `prefix_ref` | `PrefixRef` | The prefix the samples continue. |
+| `suffixes` | `tuple[PredictedSuffix, ...]` | The `K` samples, in order. |
+| `truncated` | `np.ndarray` | `[K]` bool: whether each sample was closed at the length cap. |
+| `lengths` | `np.ndarray` | `[K]` int64: how many events each sample holds. |
+
+`len(forecast)` is the number of samples, `forecast[k]` returns sample `k`, and iterating a
+forecast yields its samples in order.
+
+### `PredictedSuffix`
+
+Another name for `Suffix`: a suffix sampled by a model rather than read from the log.
 
 ## Evaluation
 
@@ -227,7 +238,8 @@ validate(
 
 Scores `model` on every scored validation prefix and returns each metric's mean. Raises
 `ValueError` if `num_samples` is below 2, or the model returns a forecast for another prefix,
-with another sample count, or with a sample longer than `task.max_suffix_length`. See
+with another sample count, with a sample longer than `task.max_suffix_length`, or with a sample
+whose times are not one finite, non-negative time per activity. See
 [Select on validation](../usage/select-on-validation.md).
 
 ### `generate`

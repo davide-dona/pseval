@@ -1,14 +1,11 @@
-import itertools
 import pathlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-import numpy as np
 import pyarrow as pa
-import pyarrow.compute as pc
 
 from pseval import _artifact as artifact
 from pseval import _provenance as provenance_lib
-from pseval import _ragged as ragged
 from pseval._model import forecast as forecast_lib
 
 # The generations file: one row per test prefix; samples are nested as a list of structs, each
@@ -76,38 +73,10 @@ class GenerationsWriter(artifact.ArtifactWriter):
 
     @staticmethod
     def _encode(forecasts: Sequence[forecast_lib.Forecast]) -> pa.Table:
-        """Turn a batch of forecasts into a generations file table"""
-        activities = np.concatenate([forecast.activities for forecast in forecasts])
-        minutes = np.concatenate([forecast.inter_event_minutes for forecast in forecasts])
-        truncated = np.concatenate([forecast.truncated for forecast in forecasts])
-        sample_lengths = np.concatenate([forecast.lengths for forecast in forecasts])
-        forecast_sizes = np.fromiter(map(len, forecasts), np.int64, len(forecasts))
-
-        samples_type = SCHEMA.field('samples').type
-        sample_type = samples_type.value_type
-        # [samples + 1] Where each sample starts among the batch's events, shared by the names
-        # and the times.
-        event_offsets = pa.array(ragged.offsets(sample_lengths), type=pa.int32())
-        sample_columns = [
-            pa.ListArray.from_arrays(
-                offsets=event_offsets,
-                values=pa.array(activities, type=pa.string()),
-                type=sample_type.field('activities').type,
-            ),
-            pa.ListArray.from_arrays(
-                offsets=event_offsets,
-                values=pa.array(minutes, type=pa.float64()),
-                type=sample_type.field('inter_event_minutes').type,
-            ),
-            pa.array(truncated, type=pa.bool_()),
-        ]
-        samples = pa.ListArray.from_arrays(
-            offsets=pa.array(ragged.offsets(forecast_sizes), type=pa.int32()),
-            values=pa.StructArray.from_arrays(arrays=sample_columns, fields=list(sample_type)),
-            type=samples_type,
+        """Turn a batch of forecasts into a generations file table, one row per forecast."""
+        return pa.Table.from_pylist(
+            [_forecast_to_row(forecast) for forecast in forecasts], schema=SCHEMA
         )
-        columns = artifact.encode_prefix_refs([forecast.prefix_ref for forecast in forecasts])
-        return pa.Table.from_pydict(mapping=columns | {'samples': samples}, schema=SCHEMA)
 
 
 class GenerationsReader(artifact.ArtifactReader):
@@ -158,34 +127,32 @@ class GenerationsReader(artifact.ArtifactReader):
 
     @staticmethod
     def _decode(table: pa.Table) -> list[forecast_lib.Forecast]:
-        """Turn generations file rows back into forecasts, column by column, each forecast's
-        arrays being views of arrays shared by the whole table."""
-        structs = table.column('samples').combine_chunks()
-        names = pc.struct_field(structs.values, 'activities')
-        # Decoded through the dictionary, so each distinct name is one shared string object.
-        encoded = pc.dictionary_encode(names.values)
-        activities = np.array(encoded.dictionary.to_pylist(), dtype=object)[
-            encoded.indices.to_numpy()
-        ]
-        minutes = pc.struct_field(structs.values, 'inter_event_minutes').values.to_numpy()
-        truncated = pc.struct_field(structs.values, 'truncated').to_numpy(zero_copy_only=False)
-        # [samples + 1] Where each sample starts among the table's events, the same for the
-        # names and the times, which are written with one set of offsets.
-        event_offsets = names.offsets.to_numpy().astype(np.int64)
-        forecasts = []
-        for prefix_ref, (first, last) in zip(
-            artifact.decode_prefix_refs(table),
-            itertools.pairwise(structs.offsets.to_numpy().tolist()),
-            strict=True,
-        ):
-            start, stop = event_offsets[first], event_offsets[last]
-            forecasts.append(
-                forecast_lib.Forecast(
-                    prefix_ref=prefix_ref,
-                    activities=activities[start:stop],
-                    inter_event_minutes=minutes[start:stop],
-                    offsets=event_offsets[first : last + 1] - start,
-                    truncated=truncated[first:last],
-                )
+        """Turn generations file rows back into forecasts, one per row."""
+        return [_row_to_forecast(row) for row in table.to_pylist()]
+
+
+def _forecast_to_row(forecast: forecast_lib.Forecast) -> dict[str, Any]:
+    """The generations file row of one forecast."""
+    samples = [
+        {
+            'activities': suffix.activities,
+            'inter_event_minutes': suffix.inter_event_minutes,
+            'truncated': truncated,
+        }
+        for suffix, truncated in zip(forecast, forecast.truncated.tolist(), strict=True)
+    ]
+    return artifact.prefix_fields(forecast.prefix_ref) | {'samples': samples}
+
+
+def _row_to_forecast(row: Mapping[str, Any]) -> forecast_lib.Forecast:
+    """The forecast one generations file row holds, as `_forecast_to_row` wrote it."""
+    return forecast_lib.Forecast(
+        prefix_ref=artifact.prefix_ref_of(row),
+        suffixes=[
+            forecast_lib.PredictedSuffix(
+                activities=sample['activities'], inter_event_minutes=sample['inter_event_minutes']
             )
-        return forecasts
+            for sample in row['samples']
+        ],
+        truncated=[sample['truncated'] for sample in row['samples']],
+    )

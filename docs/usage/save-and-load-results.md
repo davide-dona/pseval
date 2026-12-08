@@ -23,7 +23,7 @@ with pseval.GenerationsReader('generations.parquet') as reader:
 ```
 
 `reader.read()` decodes every block at once instead. Each forecast iterates over its samples, each
-a `pseval.Suffix` with `activities` and `inter_event_minutes` (see
+a `pseval.PredictedSuffix` with `activities` and `inter_event_minutes` (see
 [Models](../concepts/models.md#building-a-forecast)).
 
 ## The scores file

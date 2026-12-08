@@ -9,8 +9,10 @@ MINUTES_PER_DAY = 1440.0
 
 def _days(inputs: inputs_lib.MetricInputs) -> tuple[np.ndarray, float]:
     """`[K]` remaining days of each sample, and the remaining days of the observed suffix."""
-    suffix_days = inputs.remaining_time_minutes / MINUTES_PER_DAY  # [K + 1], observed last
-    return suffix_days[:-1], float(suffix_days[-1])
+    pairing = inputs.pairing
+    sample_minutes = np.array([suffix.inter_event_minutes.sum() for suffix in pairing.forecast])
+    observed_minutes = float(pairing.observed.inter_event_minutes.sum())
+    return sample_minutes / MINUTES_PER_DAY, observed_minutes / MINUTES_PER_DAY
 
 
 class RemainingTimeCrpsDays(metrics_base.Metric):

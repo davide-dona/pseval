@@ -59,11 +59,10 @@ Read the most specific guide before changing files in its scope.
 
 | Task | Guide |
 | --- | --- |
-| A log and its Parquet format: `Log`, `PrefixRef`, `PrefixBatch` | [`src/pseval/_log/AGENTS.md`](src/pseval/_log/AGENTS.md) |
-| The model boundary: `Suffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/_model/AGENTS.md`](src/pseval/_model/AGENTS.md) |
+| A log, its cases and their Parquet format: `Log`, `Case`, `Prefix`, `Suffix`, `PrefixRef` | [`src/pseval/_log/AGENTS.md`](src/pseval/_log/AGENTS.md) |
+| The model boundary: `PredictedSuffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/_model/AGENTS.md`](src/pseval/_model/AGENTS.md) |
 | Recipes, the task directory and its state fitted on train (metadata, vocabulary, Declare model), building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_task/AGENTS.md`](src/pseval/_task/AGENTS.md) |
 | Reading an original log, filtering, and splitting | [`src/pseval/_preprocessing/AGENTS.md`](src/pseval/_preprocessing/AGENTS.md) |
-| The flat arrays-with-offsets layout | `src/pseval/_ragged.py` |
 | Provenance and file digests | `src/pseval/_provenance.py` |
 | Atomic Parquet artifacts, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/_artifact.py` |
 | Generation and the generations file | [`src/pseval/_generation/AGENTS.md`](src/pseval/_generation/AGENTS.md) |

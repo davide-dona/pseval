@@ -1,5 +1,8 @@
+from collections.abc import Sequence
+
 import numpy as np
 
+from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval._model import protocol
@@ -23,7 +26,7 @@ class Unconditional(protocol.SuffixModel):
         self._pool = suffix_pool.SuffixPool(task.train)
 
     def sample(
-        self, prefixes: log_lib.PrefixBatch, num_samples: int
+        self, prefixes: Sequence[case_lib.Prefix], num_samples: int
     ) -> list[forecast_lib.Forecast]:
         """Sample `num_samples` train suffixes per prefix, independently and with replacement.
 
@@ -35,4 +38,6 @@ class Unconditional(protocol.SuffixModel):
             list[forecast_lib.Forecast]: One forecast per prefix, in batch order.
         """
         chosen = self._rng.integers(len(self._pool), size=(len(prefixes), num_samples))
-        return self._pool.forecasts(prefix_refs=prefixes.prefix_refs, chosen=chosen)
+        return self._pool.forecasts(
+            prefix_refs=[log_lib.PrefixRef.of(prefix) for prefix in prefixes], chosen=chosen
+        )

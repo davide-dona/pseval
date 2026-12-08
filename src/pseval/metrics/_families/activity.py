@@ -12,8 +12,10 @@ class ActivityKernelScore(metrics_base.Metric):
 
     @staticmethod
     def compute(inputs: inputs_lib.MetricInputs) -> float:
-        gram = inputs.activity_gram  # [K + 1, K + 1], the observed suffix last
-        return scoring_rules.kernel_score(gram[:-1, :-1], gram[:-1, -1])
+        kernels = inputs.activity_kernels
+        return scoring_rules.kernel_score(
+            between_samples=kernels.between_samples, to_observed=kernels.to_observed
+        )
 
 
 class ActivityKernelSpread(metrics_base.Metric):
@@ -24,4 +26,4 @@ class ActivityKernelSpread(metrics_base.Metric):
 
     @staticmethod
     def compute(inputs: inputs_lib.MetricInputs) -> float:
-        return scoring_rules.kernel_spread(inputs.activity_gram[:-1, :-1])
+        return scoring_rules.kernel_spread(inputs.activity_kernels.between_samples)

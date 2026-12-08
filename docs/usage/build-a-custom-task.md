@@ -38,14 +38,13 @@ recipe = pseval.Recipe(
 | Field | Meaning |
 | --- | --- |
 | `separator` | The CSV field separator. |
-| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns renamed to `case_id`, `activity`, `resource`, and `timestamp`. The timestamps become each case's `case_start` and each event's `inter_event_minutes`. |
+| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns holding each event's case id, activity, resource, and time. The first three are read as text. The timestamps become each case's `case_start` and each event's `inter_event_minutes`. |
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. |
 | `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Every other column is an event attribute. |
 
-The original log may not already hold a column named `case_id`, `activity`, `resource`,
-`timestamp`, `case_start`, or `inter_event_minutes` besides the four it renames. A case column
-may not be one of those four, nor be named `shortest_prefix_length`, `longest_prefix_length`, or
-`events`, which the split format adds.
+Every event needs a case id, an activity, and a timestamp; a resource may be missing. A case
+column may not be one of the four structural columns. Every other column keeps its original name,
+whatever it is.
 
 The `Protocol` above holds the values of the pseval protocol, the one every published task uses.
 Any published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a

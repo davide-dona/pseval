@@ -37,12 +37,15 @@ A model is any object with a `sample` method; it does not subclass anything. pse
 batch of observed prefixes and expects `num_samples` sampled suffixes for each:
 
 ```python
+from collections.abc import Sequence
+
 import pseval
 
 
 class MyModel:
-    def sample(self, prefixes: pseval.PrefixBatch, num_samples: int) -> list[pseval.Forecast]:
-        ...  # one Forecast per prefix, in batch order
+    def sample(self, prefixes: Sequence[pseval.Prefix], num_samples: int) -> list[pseval.Forecast]:
+        # One Forecast per prefix, in batch order, named by pseval.PrefixRef.of(prefix).
+        ...
 ```
 
 [Models](docs/concepts/models.md) explains what a batch holds and how to build a `Forecast`.
@@ -60,9 +63,7 @@ The test split is never handed to a model whole.
 ### Generate on test
 
 ```python
-generations = pseval.generate(
-    model=model, task=task, path='generations.parquet', model_name='mine'
-)
+generations = pseval.generate(model=model, task=task, path='generations.parquet', model_name='mine')
 ```
 
 `pseval.generate` asks the model for samples on every scored test prefix and writes them to a

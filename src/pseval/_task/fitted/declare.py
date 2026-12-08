@@ -4,7 +4,6 @@ import pathlib
 from typing import ClassVar, Self
 
 import declarray
-import numpy as np
 
 from pseval._log import log as log_lib
 from pseval._task import recipe as recipe_lib
@@ -35,12 +34,9 @@ class DeclareModel:
         Returns:
             DeclareModel: The mined model.
         """
-        traces = [
-            trace.tolist() for trace in np.split(train.activities(), train.case_offsets()[1:-1])
-        ]
         return cls(
             model=declarray.mine(
-                traces,
+                [case.activities.tolist() for case in train.cases],
                 min_support=protocol.declare_min_support,
                 min_confidence=protocol.declare_min_confidence,
                 max_cardinality=protocol.declare_max_cardinality,

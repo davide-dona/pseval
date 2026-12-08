@@ -68,12 +68,11 @@ class Task:
         """
         log_path, directory = pathlib.Path(log_path), pathlib.Path(directory)
 
-        log = pipeline.read_original(source=recipe.source, path=log_path)
+        cases = pipeline.read_original(source=recipe.source, path=log_path)
         splits = pipeline.split_log(
             protocol=recipe.protocol,
-            log=log,
-            max_length=pipeline.length_cutoff(protocol=recipe.protocol, log=log),
-            case_columns=recipe.source.case_columns,
+            cases=cases,
+            max_length=pipeline.length_cutoff(protocol=recipe.protocol, cases=cases),
         )
 
         metadata = metadata_lib.Metadata.fit(splits.train)

@@ -7,41 +7,35 @@ import pandas as pd
 import torch
 
 from pseval import _artifact as artifact
-from pseval import _ragged as ragged
+from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval._task import task as task_lib
 from pseval._task.fitted import declare as declare_lib
-from pseval._task.fitted import vocabulary as vocabulary_lib
 from pseval.metrics import _base as metrics_base
 from pseval.metrics import _inputs as inputs_lib
-from pseval.metrics._signature import embedding as embedding_lib
+from pseval.metrics import _pairing as pairing_lib
+from pseval.metrics._signature import kernel as kernel_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Scorer:
     """Scores forecasts for prefixes of one split against their observed suffixes.
 
-    It holds everything scoring reads, so a worker process receives it once. Activities outside
-    the vocabulary, unseen in train, are scored as `UNK`, whether a prefix, an observed suffix, or
-    a sample holds them.
+    It holds everything scoring reads, so a worker process receives it once.
 
     Attributes:
-        vocabulary: The task's vocabulary, which codes every activity.
         declare: The task's Declare model, which full conformance checks. A process that
             receives it before its checker is built builds its own on first use.
-        embedding: The path embedding of the signature kernels.
-        log: The split the prefixes are taken from, reduced to its cases and their offsets.
-        codes: `[events]` int64 vocabulary code of each event of the split.
-        inter_event_minutes: `[events]` float64 minutes before each event of the split.
+        signature_kernel: The task's signature kernel, which scores activities unseen in train,
+            observed or sampled, as the one activity `UNK`.
+        log: The split the prefixes are taken from, its events reduced to their activities and
+            inter-event minutes.
     """
 
-    vocabulary: vocabulary_lib.Vocabulary
     declare: declare_lib.DeclareModel
-    embedding: embedding_lib.PathEmbedding
+    signature_kernel: kernel_lib.SignatureKernel
     log: log_lib.Log
-    codes: np.ndarray
-    inter_event_minutes: np.ndarray
 
     @classmethod
     def of(cls, task: task_lib.Task, log: log_lib.Log) -> Self:
@@ -54,25 +48,12 @@ class Scorer:
         Returns:
             Scorer: The scorer of prefixes of `log`.
         """
-        vocabulary = task.vocabulary
         return cls(
-            vocabulary=vocabulary,
             declare=task_lib.declare_model(task),
-            # One activity axis per vocabulary entry.
-            embedding=embedding_lib.PathEmbedding(
-                time_scale=task_lib.time_scale(task),
-                alphabet=len(vocabulary.names),
+            signature_kernel=kernel_lib.SignatureKernel(
+                vocabulary=task.vocabulary, time_scale=task_lib.time_scale(task)
             ),
-            # The codes and minutes stand in for the events, so they are held only once.
-            log=log_lib.Log(
-                cases=log.cases()[['case_id']],
-                events=pd.DataFrame(index=pd.RangeIndex(log.case_offsets()[-1])),
-                case_offsets=log.case_offsets(),
-                shortest_prefix_lengths=log.shortest_prefix_lengths(),
-                longest_prefix_lengths=log.longest_prefix_lengths(),
-            ),
-            codes=vocabulary.encode(log.activities()),
-            inter_event_minutes=log.inter_event_minutes(),
+            log=_scored_columns(log),
         )
 
     def score(
@@ -92,59 +73,43 @@ class Scorer:
             columns, the int64 `suffix_length` of the observed suffix, then one float64 column per
             metric, in `metrics_base.metric_names()` order.
         """
-        prefix_refs = [forecast.prefix_ref for forecast in forecasts]
-        case_starts, suffix_starts, case_stops = self.log.prefix_rows(prefix_refs)
-        # One lookup codes the samples of every forecast, then they are split per forecast.
-        sample_codes = np.split(
-            self.vocabulary.encode(np.concatenate([forecast.activities for forecast in forecasts])),
-            ragged.offsets([len(forecast.activities) for forecast in forecasts])[1:-1],
-        )
         pairings = [
-            self._pairing(
+            pairing_lib.Pairing(
+                prefix=self.log.prefix(forecast.prefix_ref),
                 forecast=forecast,
-                sample_codes=codes,
-                case_start=case_start,
-                suffix_start=suffix_start,
-                case_stop=case_stop,
+                observed=self.log.suffix(forecast.prefix_ref),
             )
-            for forecast, codes, case_start, suffix_start, case_stop in zip(
-                forecasts, sample_codes, case_starts, suffix_starts, case_stops, strict=True
-            )
+            for forecast in forecasts
         ]
         batch = inputs_lib.MetricInputs.of_batch(
             pairings,
             declare_checker=self.declare.checker,
-            embedding=self.embedding,
-            alphabet=self.vocabulary.names,
+            signature_kernel=self.signature_kernel,
             device=device,
         )
-        keys = pd.DataFrame(
-            artifact.encode_prefix_refs(prefix_refs) | {'suffix_length': case_stops - suffix_starts}
-        )
-        metrics = pd.DataFrame(
-            [metrics_base.compute(inputs) for inputs in batch],
-            columns=metrics_base.metric_names(),
-            dtype=np.float64,
-        )
-        return pd.concat([keys, metrics], axis=1)
+        rows = [
+            artifact.prefix_fields(inputs.pairing.forecast.prefix_ref)
+            | {'suffix_length': len(inputs.pairing.observed)}
+            | metrics_base.compute(inputs)
+            for inputs in batch
+        ]
+        return pd.DataFrame(rows).astype(dict.fromkeys(metrics_base.metric_names(), np.float64))
 
-    def _pairing(
-        self,
-        forecast: forecast_lib.Forecast,
-        sample_codes: np.ndarray,
-        case_start: int,
-        suffix_start: int,
-        case_stop: int,
-    ) -> inputs_lib.Pairing:
-        """Join one forecast, its samples coded as `sample_codes`, with its prefix at rows
-        `case_start:suffix_start` and its observed suffix at rows `suffix_start:case_stop`."""
-        return inputs_lib.Pairing(
-            prefix_ref=forecast.prefix_ref,
-            prefix_codes=self.codes[case_start:suffix_start],
-            codes=np.concatenate([sample_codes, self.codes[suffix_start:case_stop]]),
-            inter_event_minutes=np.concatenate(
-                [forecast.inter_event_minutes, self.inter_event_minutes[suffix_start:case_stop]]
-            ),
-            offsets=np.append(forecast.offsets, forecast.offsets[-1] + case_stop - suffix_start),
-            truncated=forecast.truncated,
-        )
+
+def _scored_columns(log: log_lib.Log) -> log_lib.Log:
+    """The log reduced to the event columns scoring reads, so each worker receives a light copy."""
+    return log_lib.Log(
+        cases=[
+            case_lib.Case(
+                case_id=case.case_id,
+                case_start=case.case_start,
+                activities=case.activities,
+                resources=case.resources,
+                inter_event_minutes=case.inter_event_minutes,
+                attributes={},
+                event_attributes={},
+            )
+            for case in log.cases
+        ],
+        scored_prefix_lengths=log.scored_prefix_lengths,
+    )

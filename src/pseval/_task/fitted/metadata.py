@@ -44,7 +44,7 @@ class Metadata:
             time_scale=_fit_time_scale(train),
             # A prefix holds at least one event, so the longest suffix is the longest case minus
             # one.
-            max_suffix_length=int(np.diff(train.case_offsets()).max()) - 1,
+            max_suffix_length=max(map(len, train.cases)) - 1,
         )
 
     def save(self, path: pathlib.Path) -> None:
@@ -93,6 +93,5 @@ def _fit_time_scale(train: log_lib.Log) -> float:
     Returns:
         float: The time scale.
     """
-    # `case_offsets()[:-1]` is the row of each case's first event.
-    minutes = np.delete(train.inter_event_minutes(), train.case_offsets()[:-1])
+    minutes = np.concatenate([case.inter_event_minutes[1:] for case in train.cases])
     return 1.0 / float(np.log1p(minutes).mean())
