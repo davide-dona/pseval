@@ -1,59 +1,46 @@
+from collections.abc import Sequence
+
 import numpy as np
+import torch
 
 from pseval.metrics import _base as metrics_base
-from pseval.metrics import _inputs as inputs_lib
+from pseval.metrics import _pairing as pairing_lib
 from pseval.metrics import _scoring_rules as scoring_rules
 
 
-def _lengths(inputs: inputs_lib.MetricInputs) -> tuple[np.ndarray, float]:
-    """`[K]` float64 length of each sample, and the length of the observed suffix."""
-    pairing = inputs.pairing
-    return pairing.forecast.lengths.astype(np.float64), float(len(pairing.observed))
+class SuffixLengthMetrics(metrics_base.FamilyMetrics):
+    """Scores the sampled suffix lengths: their fair CRPS, its spread term, the randomized PIT of
+    the observed length among them, and the fraction of samples the model closed at the length
+    cap."""
 
-
-class SuffixLengthCrps(metrics_base.Metric):
-    """The fair CRPS of the sampled suffix lengths."""
-
-    name = 'suffix_length_crps'
     family = metrics_base.Family.SUFFIX_LENGTH
-    proper = True
+    metrics = (
+        metrics_base.Metric(name='suffix_length_crps', proper=True),
+        metrics_base.Metric(name='suffix_length_crps_spread'),
+        metrics_base.Metric(name='suffix_length_truth_quantile'),
+        metrics_base.Metric(name='truncated_sample_rate'),
+    )
 
-    @staticmethod
-    def compute(inputs: inputs_lib.MetricInputs) -> float:
-        lengths, observed_length = _lengths(inputs)
-        return scoring_rules.crps(lengths, observed_length)
-
-
-class SuffixLengthCrpsSpread(metrics_base.Metric):
-    """The spread term of the suffix length CRPS."""
-
-    name = 'suffix_length_crps_spread'
-    family = metrics_base.Family.SUFFIX_LENGTH
-
-    @staticmethod
-    def compute(inputs: inputs_lib.MetricInputs) -> float:
-        lengths, _ = _lengths(inputs)
-        return scoring_rules.crps_spread(lengths)
-
-
-class SuffixLengthTruthQuantile(metrics_base.Metric):
-    """The randomized PIT of the observed suffix length among the sampled lengths."""
-
-    name = 'suffix_length_truth_quantile'
-    family = metrics_base.Family.SUFFIX_LENGTH
-
-    @staticmethod
-    def compute(inputs: inputs_lib.MetricInputs) -> float:
-        lengths, observed_length = _lengths(inputs)
-        return scoring_rules.randomized_pit(lengths, observed_length, noise=inputs.pit_noise)
-
-
-class TruncatedSampleRate(metrics_base.Metric):
-    """The fraction of samples the model closed at the length cap."""
-
-    name = 'truncated_sample_rate'
-    family = metrics_base.Family.SUFFIX_LENGTH
-
-    @staticmethod
-    def compute(inputs: inputs_lib.MetricInputs) -> float:
-        return float(inputs.pairing.forecast.truncated.mean())
+    def compute(
+        self, pairings: Sequence[pairing_lib.Pairing], *, device: torch.device
+    ) -> dict[str, np.ndarray]:
+        del device  # Nothing here is solved on a device.
+        crps, spread, quantile = [], [], []
+        for pairing in pairings:
+            lengths = pairing.forecast.lengths.astype(np.float64)
+            observed = float(len(pairing.observed))
+            crps.append(scoring_rules.crps(lengths, observed))
+            spread.append(scoring_rules.crps_spread(lengths))
+            quantile.append(
+                scoring_rules.randomized_pit(
+                    lengths, observed, noise=scoring_rules.pit_noise(pairing.prefix_ref)
+                )
+            )
+        return {
+            'suffix_length_crps': np.array(crps),
+            'suffix_length_crps_spread': np.array(spread),
+            'suffix_length_truth_quantile': np.array(quantile),
+            'truncated_sample_rate': np.array(
+                [pairing.forecast.truncated.mean() for pairing in pairings], dtype=np.float64
+            ),
+        }

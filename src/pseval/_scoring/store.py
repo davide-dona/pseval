@@ -9,14 +9,14 @@ import pyarrow as pa
 from pseval import _artifact as artifact
 from pseval import _provenance as provenance_lib
 from pseval._scoring import summary as summary_lib
-from pseval.metrics import _base as metrics_base
+from pseval.metrics import _evaluator as evaluator_lib
 
 # The scores file: one row per test prefix, every metric a column.
 SCHEMA = pa.schema(
     [
         *artifact.PREFIX_FIELDS,
         ('suffix_length', pa.int64()),
-        *((name, pa.float64()) for name in metrics_base.metric_names()),
+        *((name, pa.float64()) for name in evaluator_lib.metric_names()),
     ]
 )
 
@@ -36,22 +36,14 @@ class ScoresWriter(artifact.ArtifactWriter):
         """
         super().__init__(path=path, provenance=provenance, schema=SCHEMA)
 
-    def write(self, frames: Sequence[pd.DataFrame]) -> None:
+    def write(self, tables: Sequence[pa.Table]) -> None:
         """Write every scored prefix as one table.
 
         Args:
-            frames: Scored prefixes, one row each and frame after frame in file order, each
-                holding every `SCHEMA` column, as `batch.Scorer.score` returns them.
+            tables: Scored prefixes, one row each and table after table in file order, each of
+                schema `SCHEMA`, as `batch.Scorer.score` returns them.
         """
-        self._write_table(
-            pa.Table.from_batches(
-                [
-                    pa.RecordBatch.from_pandas(frame, schema=SCHEMA, preserve_index=False)
-                    for frame in frames
-                ],
-                schema=SCHEMA,
-            )
-        )
+        self._write_table(pa.concat_tables(tables))
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -85,4 +77,4 @@ class Scores:
 
     def summary(self) -> summary_lib.Summary:
         """Equal-weight means of every metric."""
-        return summary_lib.summarize(frame=self.frame, names=metrics_base.metric_names())
+        return summary_lib.summarize(self.frame)

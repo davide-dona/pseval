@@ -4,7 +4,7 @@ import os
 import pathlib
 from concurrent import futures
 
-import pandas as pd
+import pyarrow as pa
 import torch
 import tqdm
 
@@ -44,7 +44,7 @@ def _init_worker(
     )
 
 
-def _score_block(index: int) -> pd.DataFrame:
+def _score_block(index: int) -> pa.Table:
     """Score one block of the generations file, one scores row per prefix."""
     return _worker.scorer.score(_worker.generations.read_block(index), device=_worker.device)
 
@@ -91,7 +91,7 @@ def score(
     )
     processes = workers if workers is not None else min(os.cpu_count() or 1, MAX_DEFAULT_WORKERS)
     scorer = batch_lib.Scorer.of(task=task, log=task_lib.read_test_split(task))
-    frames = []
+    tables = []
     with (
         tqdm.tqdm(total=num_prefixes, desc='Scoring', unit='prefix') as progress,
         # Spawned rather than forked, so each process can open its own CUDA context.
@@ -102,9 +102,9 @@ def score(
             initargs=(generations, scorer, device, processes),
         ) as executor,
     ):
-        for frame in executor.map(_score_block, range(num_blocks)):
-            frames.append(frame)
-            progress.update(len(frame))
+        for table in executor.map(_score_block, range(num_blocks)):
+            tables.append(table)
+            progress.update(table.num_rows)
     with scoring_store.ScoresWriter(path=path, provenance=provenance) as writer:
-        writer.write(frames)
+        writer.write(tables)
     return path

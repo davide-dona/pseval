@@ -1,4 +1,11 @@
+import zlib
+
 import numpy as np
+
+from pseval._log import log as log_lib
+
+# Seeds the uniform that breaks PIT ties, together with the prefix.
+PIT_SEED = 42
 
 
 def crps(samples: np.ndarray, observed: float) -> float:
@@ -39,6 +46,16 @@ def randomized_pit(samples: np.ndarray, observed: float, *, noise: float) -> flo
     below = float((samples < observed).sum())
     ties = float((samples == observed).sum())
     return (below + noise * (ties + 1.0)) / (len(samples) + 1.0)
+
+
+def pit_noise(prefix_ref: log_lib.PrefixRef) -> float:
+    """Return the uniform in [0, 1) that breaks one prefix's PIT ties, seeded by the prefix alone.
+
+    Args:
+        prefix_ref: The prefix whose observation the PIT places.
+    """
+    seed = (PIT_SEED, zlib.crc32(prefix_ref.case_id.encode()), prefix_ref.length)
+    return float(np.random.default_rng(seed).random())
 
 
 def kernel_score(between_samples: np.ndarray, to_observed: np.ndarray) -> float:

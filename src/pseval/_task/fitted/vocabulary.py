@@ -51,8 +51,8 @@ class Vocabulary:
             names: `[N]` activity names, such as a prefix, an observed suffix, or a sample.
 
         Returns:
-            np.ndarray: `[N]` int64 code of each name, its index in `names`. A code is a
-            signature kernel axis and a letter of the alphabet the Declare checker reads.
+            np.ndarray: `[N]` int64 code of each name, its index in `names` and its signature
+            kernel axis.
         """
         # `UNK` is the last name.
         unknown = len(self.names) - 1

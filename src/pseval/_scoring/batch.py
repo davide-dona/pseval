@@ -1,21 +1,17 @@
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Self
 
-import numpy as np
-import pandas as pd
+import pyarrow as pa
 import torch
 
-from pseval import _artifact as artifact
 from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
+from pseval._scoring import store as scoring_store
 from pseval._task import task as task_lib
-from pseval._task.fitted import declare as declare_lib
-from pseval.metrics import _base as metrics_base
-from pseval.metrics import _inputs as inputs_lib
+from pseval.metrics import _evaluator as evaluator_lib
 from pseval.metrics import _pairing as pairing_lib
-from pseval.metrics._signature import kernel as kernel_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -25,17 +21,12 @@ class Scorer:
     It holds everything scoring reads, so a worker process receives it once.
 
     Attributes:
-        declare: The task's Declare model, which full conformance checks. A process that
-            receives it before its checker is built builds its own on first use.
-        signature_kernel: The task's signature kernel, which scores activities unseen in train,
-            observed or sampled, as the one activity `UNK`.
-        log: The split the prefixes are taken from, its events reduced to their activities and
-            inter-event minutes.
+        evaluator: Computes every metric from the task's fitted state.
+        cases: The cases of the split, by case id, without their case and event attributes.
     """
 
-    declare: declare_lib.DeclareModel
-    signature_kernel: kernel_lib.SignatureKernel
-    log: log_lib.Log
+    evaluator: evaluator_lib.Evaluator
+    cases: Mapping[case_lib.CaseId, case_lib.Case]
 
     @classmethod
     def of(cls, task: task_lib.Task, log: log_lib.Log) -> Self:
@@ -49,16 +40,13 @@ class Scorer:
             Scorer: The scorer of prefixes of `log`.
         """
         return cls(
-            declare=task_lib.declare_model(task),
-            signature_kernel=kernel_lib.SignatureKernel(
-                vocabulary=task.vocabulary, time_scale=task_lib.time_scale(task)
-            ),
-            log=_scored_columns(log),
+            evaluator=evaluator_lib.Evaluator.of(task),
+            cases={case.case_id: _without_attributes(case) for case in log.cases},
         )
 
     def score(
         self, forecasts: Sequence[forecast_lib.Forecast], *, device: torch.device
-    ) -> pd.DataFrame:
+    ) -> pa.Table:
         """Score a batch of forecasts against the observed suffixes of their prefixes.
 
         The forecasts must have passed the checks of `_model.sampling.forecast_batches` when they
@@ -69,47 +57,32 @@ class Scorer:
             device: The device the signature kernels are solved on.
 
         Returns:
-            pd.DataFrame: One scores row per forecast in input order: the `artifact.PREFIX_FIELDS`
-            columns, the int64 `suffix_length` of the observed suffix, then one float64 column per
-            metric, in `metrics_base.metric_names()` order.
+            pa.Table: One scores file row per forecast, in input order.
         """
         pairings = [
-            pairing_lib.Pairing(
-                prefix=self.log.prefix(forecast.prefix_ref),
-                forecast=forecast,
-                observed=self.log.suffix(forecast.prefix_ref),
-            )
+            pairing_lib.Pairing(case=self.cases[forecast.prefix_ref.case_id], forecast=forecast)
             for forecast in forecasts
         ]
-        batch = inputs_lib.MetricInputs.of_batch(
-            pairings,
-            declare_checker=self.declare.checker,
-            signature_kernel=self.signature_kernel,
-            device=device,
+        return pa.table(
+            {
+                'case_id': [pairing.prefix_ref.case_id for pairing in pairings],
+                'prefix_length': [pairing.prefix_ref.length for pairing in pairings],
+                'suffix_length': [len(pairing.observed) for pairing in pairings],
+                **self.evaluator.compute(pairings=pairings, device=device),
+            },
+            schema=scoring_store.SCHEMA,
         )
-        rows = [
-            artifact.prefix_fields(inputs.pairing.forecast.prefix_ref)
-            | {'suffix_length': len(inputs.pairing.observed)}
-            | metrics_base.compute(inputs)
-            for inputs in batch
-        ]
-        return pd.DataFrame(rows).astype(dict.fromkeys(metrics_base.metric_names(), np.float64))
 
 
-def _scored_columns(log: log_lib.Log) -> log_lib.Log:
-    """The log reduced to the event columns scoring reads, so each worker receives a light copy."""
-    return log_lib.Log(
-        cases=[
-            case_lib.Case(
-                case_id=case.case_id,
-                case_start=case.case_start,
-                activities=case.activities,
-                resources=case.resources,
-                inter_event_minutes=case.inter_event_minutes,
-                attributes={},
-                event_attributes={},
-            )
-            for case in log.cases
-        ],
-        scored_prefix_lengths=log.scored_prefix_lengths,
+def _without_attributes(case: case_lib.Case) -> case_lib.Case:
+    """The case without its case and event attributes, which no metric reads, so each worker
+    receives a light copy."""
+    return case_lib.Case(
+        case_id=case.case_id,
+        case_start=case.case_start,
+        activities=case.activities,
+        resources=case.resources,
+        inter_event_minutes=case.inter_event_minutes,
+        attributes={},
+        event_attributes={},
     )

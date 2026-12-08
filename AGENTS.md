@@ -66,9 +66,9 @@ Read the most specific guide before changing files in its scope.
 | Provenance and file digests | `src/pseval/_provenance.py` |
 | Atomic Parquet artifacts, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and passes it to both its writer and its reader | `src/pseval/_artifact.py` |
 | Generation and the generations file | [`src/pseval/_generation/AGENTS.md`](src/pseval/_generation/AGENTS.md) |
-| Metrics, the public `Family` and `metric_names`, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
+| Metrics, the `Pairing` they read, the public `Family` and `metric_names`, each family and its fitted state, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
 | Baseline models a model author compares with, `Unconditional` and `BackoffMatching`, and the train suffixes they copy | `src/pseval/baselines/` (`_suffix_pool.py`, `_unconditional.py`, `_backoff_matching.py`) |
-| Scoring a batch of forecasts, the scores file, summaries, and validation | [`src/pseval/_scoring/AGENTS.md`](src/pseval/_scoring/AGENTS.md) |
+| Pairing forecasts with their cases and scoring them, the scores file, summaries, and validation | [`src/pseval/_scoring/AGENTS.md`](src/pseval/_scoring/AGENTS.md) |
 
 User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](README.md). A
 change to the public API, the protocol, the task format, or a metric updates its page in the same

@@ -1,7 +1,8 @@
+import abc
 import dataclasses
-from collections.abc import Sequence
-from typing import NamedTuple
+from collections.abc import Hashable, Sequence
 
+import numpy as np
 import torch
 
 from pseval._log import case as case_lib
@@ -11,77 +12,95 @@ from pseval.metrics._signature import embedding as embedding_lib
 from pseval.metrics._signature import gram
 
 
-class PairingKernels(NamedTuple):
-    """One prefix's signature kernels under both path embeddings.
-
-    Attributes:
-        joint: The kernel of the suffixes' activities and times.
-        activity: The kernel of the suffixes' activities alone.
-    """
-
-    joint: gram.Kernels
-    activity: gram.Kernels
-
-
 @dataclasses.dataclass(frozen=True)
-class SignatureKernel:
-    """The signature kernel comparing each prefix's samples among themselves and with its observed
-    suffix.
+class SignatureKernel(abc.ABC):
+    """A signature kernel comparing each prefix's samples among themselves and with its observed
+    suffix, each suffix embedded as a path.
 
     Activities are told apart by the vocabulary: every activity outside it, observed or sampled,
     is the one activity `UNK`.
 
     Attributes:
         vocabulary: The task's vocabulary, one path axis per entry.
-        time_scale: Factor on each `log1p` of an inter-event time in minutes, fitted on train.
     """
 
     vocabulary: vocabulary_lib.Vocabulary
-    time_scale: float
 
     def kernels(
         self, pairings: Sequence[pairing_lib.Pairing], *, device: torch.device
-    ) -> list[PairingKernels]:
+    ) -> list[gram.Kernels]:
         """Return the kernels of each pairing, solved in one batch.
 
-        Each distinct suffix of the batch is embedded once, and each distinct pair of paths is
-        solved once across both embeddings.
+        Each distinct suffix of the batch is embedded once.
 
         Args:
-            pairings: Prefixes, their samples, and their observed suffixes.
+            pairings: The pairings to compare.
             device: The device the kernels are solved on.
 
         Returns:
-            list[PairingKernels]: The kernels of each pairing, in input order.
+            list[gram.Kernels]: The kernels of each pairing, in input order.
         """
-        embedding = embedding_lib.PathEmbedding(
-            time_scale=self.time_scale, alphabet=len(self.vocabulary.names)
-        )
-        paths = embedding.embed(
-            [
-                embedding_lib.CodedPairing(
-                    samples=[self._coded(sample) for sample in pairing.forecast],
-                    observed=self._coded(pairing.observed),
-                )
-                for pairing in pairings
-            ]
-        )
-        joint, activity = gram.kernels(embeddings=[paths.joint, paths.activity], device=device)
-        return [
-            PairingKernels(joint=joint_kernels, activity=activity_kernels)
-            for joint_kernels, activity_kernels in zip(joint, activity, strict=True)
+        positions: dict[Hashable, int] = {}
+        paths: list[np.ndarray] = []
+
+        def position(suffix: case_lib.Suffix) -> int:
+            """The distinct path of a suffix, embedding it on its first occurrence."""
+            key = self._key(suffix)
+            if key not in positions:
+                positions[key] = len(paths)
+                paths.append(self._path(suffix))
+            return positions[key]
+
+        path_pairings = [
+            gram.PathPairing(
+                samples=np.fromiter(
+                    map(position, pairing.forecast), np.int64, len(pairing.forecast)
+                ),
+                observed=position(pairing.observed),
+            )
+            for pairing in pairings
         ]
+        return gram.kernels(paths=paths, pairings=path_pairings, device=device)
 
-    def _coded(self, suffix: case_lib.Suffix) -> embedding_lib.CodedSuffix:
-        """Code a suffix's activities by the vocabulary.
+    @abc.abstractmethod
+    def _key(self, suffix: case_lib.Suffix) -> Hashable:
+        """The value two suffixes share when they embed as the same path."""
 
-        Args:
-            suffix: A sample or an observed suffix.
+    @abc.abstractmethod
+    def _path(self, suffix: case_lib.Suffix) -> np.ndarray:
+        """The `[N, C]` points of a suffix's path."""
 
-        Returns:
-            embedding_lib.CodedSuffix: The suffix's codes, any activity outside the vocabulary
-            coded as `UNK`, and its inter-event minutes.
-        """
-        return embedding_lib.CodedSuffix(
-            codes=self.vocabulary.encode(suffix.activities), minutes=suffix.inter_event_minutes
+
+@dataclasses.dataclass(frozen=True)
+class JointKernel(SignatureKernel):
+    """The signature kernel of the suffixes' activities and times.
+
+    Attributes:
+        time_scale: Factor on each `log1p` of an inter-event time in minutes, fitted on train.
+    """
+
+    time_scale: float
+
+    def _key(self, suffix: case_lib.Suffix) -> Hashable:
+        return tuple(suffix.activities), suffix.inter_event_minutes.tobytes()
+
+    def _path(self, suffix: case_lib.Suffix) -> np.ndarray:
+        return embedding_lib.joint_path(
+            codes=self.vocabulary.encode(suffix.activities),
+            minutes=suffix.inter_event_minutes,
+            time_scale=self.time_scale,
+            alphabet=len(self.vocabulary.names),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class ActivityKernel(SignatureKernel):
+    """The signature kernel of the suffixes' activities alone, ignoring their times."""
+
+    def _key(self, suffix: case_lib.Suffix) -> Hashable:
+        return tuple(suffix.activities)
+
+    def _path(self, suffix: case_lib.Suffix) -> np.ndarray:
+        return embedding_lib.activity_path(
+            codes=self.vocabulary.encode(suffix.activities), alphabet=len(self.vocabulary.names)
         )

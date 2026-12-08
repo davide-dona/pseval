@@ -1,7 +1,8 @@
 import dataclasses
-from collections.abc import Sequence
 
 import pandas as pd
+
+from pseval.metrics import _evaluator as evaluator_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -17,17 +18,13 @@ class Summary:
     overall: pd.Series
 
 
-def summarize(frame: pd.DataFrame, names: Sequence[str]) -> Summary:
-    """Equal-weight means of the metric columns `names`.
+def summarize(frame: pd.DataFrame) -> Summary:
+    """Equal-weight means of every metric column.
 
     Args:
-        frame: One row per prefix, holding `names`.
-        names: The metric columns to average.
+        frame: One scores file row per prefix.
 
     Returns:
-        Summary: The means of every metric of `names`.
+        Summary: The mean of every metric.
     """
-    return Summary(
-        prefixes=len(frame),
-        overall=frame[list(names)].mean(),
-    )
+    return Summary(prefixes=len(frame), overall=frame[evaluator_lib.metric_names()].mean())

@@ -1,8 +1,14 @@
+import abc
+import dataclasses
 import enum
-from collections.abc import Collection
-from typing import Any, ClassVar
+from collections.abc import Sequence
+from typing import ClassVar, Self
 
-from pseval.metrics import _inputs as inputs_lib
+import numpy as np
+import torch
+
+from pseval._task import task as task_lib
+from pseval.metrics import _pairing as pairing_lib
 
 
 class Family(enum.StrEnum):
@@ -20,108 +26,57 @@ class Family(enum.StrEnum):
     """Whether the completed case satisfies the Declare model mined on train."""
 
 
-# Every metric, by name, in definition order. Defining a `Metric` subclass with a name adds it.
-REGISTRY: dict[str, type['Metric']] = {}
-
-
+@dataclasses.dataclass(frozen=True)
 class Metric:
-    """One column of the scores file, computed from one prefix's inputs.
+    """One column of the scores file.
 
     Attributes:
         name: The column name.
-        family: The family the metric is grouped in.
         proper: Whether the metric is a fair proper scoring rule, lower is better, that models are
             ranked on. Every other metric is a diagnostic and never ranks.
     """
 
-    name: ClassVar[str]
+    name: str
+    proper: bool = False
+
+
+class FamilyMetrics(abc.ABC):
+    """Computes the metrics of one family for a batch of pairings.
+
+    A family computes all its metrics together, so the values they share are computed once.
+
+    Attributes:
+        family: The family the metrics are grouped in.
+        metrics: The family's metrics, in scores file column order.
+    """
+
     family: ClassVar[Family]
-    proper: ClassVar[bool] = False
+    metrics: ClassVar[tuple[Metric, ...]]
 
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Register a subclass that names its column.
-
-        Raises:
-            ValueError: If another metric already has the subclass's name.
-        """
-        super().__init_subclass__(**kwargs)
-        if 'name' not in cls.__dict__:
-            return
-        if cls.name in REGISTRY:
-            raise ValueError(f'Two metrics are named {cls.name}')
-        REGISTRY[cls.name] = cls
-
-    @staticmethod
-    def compute(inputs: inputs_lib.MetricInputs) -> float:
-        """Compute the metric for one prefix.
+    @classmethod
+    def of(cls, task: task_lib.Task) -> Self:
+        """Build the family's metrics from the state a task fitted on train.
 
         Args:
-            inputs: The prefix's metric inputs.
+            task: The task whose fitted state the metrics read.
 
         Returns:
-            float: The metric's value.
+            FamilyMetrics: The family's metrics, ready to compute.
         """
-        raise NotImplementedError
+        del task  # A family that reads no fitted state ignores the task.
+        return cls()
 
+    @abc.abstractmethod
+    def compute(
+        self, pairings: Sequence[pairing_lib.Pairing], *, device: torch.device
+    ) -> dict[str, np.ndarray]:
+        """Compute the family's metrics for a batch of pairings.
 
-def select(
-    *,
-    families: Collection[Family] | None = None,
-    names: Collection[str] | None = None,
-    proper: bool | None = None,
-) -> list[type[Metric]]:
-    """Select the registered metrics that pass every given filter.
+        Args:
+            pairings: The pairings to score, at least one.
+            device: The device the signature kernels are solved on.
 
-    Args:
-        families: Keep only metrics of these families. `None` keeps every family.
-        names: Keep only metrics with these names. `None` keeps every name.
-        proper: Keep only proper metrics if true, only diagnostics if false. `None` keeps both.
-
-    Returns:
-        list[type[Metric]]: The selected metrics in scores file column order, the order they are
-        registered in.
-    """
-    return [
-        metric
-        for metric in REGISTRY.values()
-        if (families is None or metric.family in families)
-        and (names is None or metric.name in names)
-        and (proper is None or metric.proper == proper)
-    ]
-
-
-def metric_names(
-    *, families: Collection[Family] | None = None, proper: bool | None = None
-) -> list[str]:
-    """Name the registered metrics that pass every given filter.
-
-    Args:
-        families: Keep only metrics of these families. `None` keeps every family.
-        proper: Keep only proper metrics if true, only diagnostics if false. `None` keeps both.
-
-    Returns:
-        list[str]: The selected metric names, the scores file columns, in column order.
-    """
-    return [metric.name for metric in select(families=families, proper=proper)]
-
-
-def compute(
-    inputs: inputs_lib.MetricInputs,
-    *,
-    families: Collection[Family] | None = None,
-    names: Collection[str] | None = None,
-) -> dict[str, float]:
-    """Compute the selected metrics for one prefix.
-
-    Args:
-        inputs: The prefix's metric inputs.
-        families: Compute only metrics of these families. `None` computes every family.
-        names: Compute only metrics with these names. `None` computes every name.
-
-    Returns:
-        dict[str, float]: The value of each selected metric by name, in scores file column order.
-    """
-    return {
-        metric.name: float(metric.compute(inputs))
-        for metric in select(families=families, names=names)
-    }
+        Returns:
+            dict[str, np.ndarray]: `[B]` float64 value of each metric on each pairing, by metric
+            name, in the order of `metrics`.
+        """

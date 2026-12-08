@@ -1,11 +1,10 @@
-import pandas as pd
+import pyarrow as pa
 import torch
 
 from pseval._model import protocol, sampling
 from pseval._scoring import batch as batch_lib
 from pseval._scoring import summary as summary_lib
 from pseval._task import task as task_lib
-from pseval.metrics import _base as metrics_base
 
 
 def validate(
@@ -39,7 +38,7 @@ def validate(
     log = task.validation
     scorer = batch_lib.Scorer.of(task=task, log=log)
     # Score batch by batch, so only one batch of samples is held in memory
-    frames = [
+    tables = [
         scorer.score(batch, device=device)
         for batch in sampling.forecast_batches(
             model=model,
@@ -49,6 +48,4 @@ def validate(
             batch_size=batch_size,
         )
     ]
-    return summary_lib.summarize(
-        frame=pd.concat(frames, ignore_index=True), names=metrics_base.metric_names()
-    )
+    return summary_lib.summarize(pa.concat_tables(tables).to_pandas())
