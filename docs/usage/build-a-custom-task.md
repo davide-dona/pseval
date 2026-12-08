@@ -42,9 +42,9 @@ recipe = pseval.Recipe(
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. |
 | `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Every other column is an event attribute. |
 
-Every event needs a case id, an activity, and a timestamp; a resource may be missing. A case
-column may not be one of the four structural columns. Every other column keeps its original name,
-whatever it is.
+Every event needs an activity and a timestamp; a resource may be missing. An event missing its
+case id belongs to no case and is dropped. A case column may not be one of the four structural
+columns. Every other column keeps its original name, whatever it is.
 
 The `Protocol` above holds the values of the pseval protocol, the one every published task uses.
 Any published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a

@@ -18,14 +18,14 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[timed_c
         path: The original log, a CSV file.
 
     Returns:
-        The cases of the log, each with its events in time order. The case id, activity, resource,
-        and text columns are text, the other columns as pandas infers them, and the timestamps
-        parsed into naive UTC.
+        The cases of the log, each with its events in time order, without the events missing a
+        case id, which belong to no case. The case id, activity, resource, and text columns are
+        text, the other columns as pandas infers them, and the timestamps parsed into naive UTC.
 
     Raises:
-        ValueError: If the log lacks a structural column, misses a case id, an activity, or a
-            timestamp, or a case column is a structural column, is not a column of the log, or
-            varies within a case.
+        ValueError: If the log lacks a structural column, misses an activity or a timestamp, or a
+            case column is a structural column, is not a column of the log, or varies within a
+            case.
     """
     structural = [
         source.case_column,
@@ -49,11 +49,11 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[timed_c
     absent = sorted(set(structural).difference(log.columns))
     if absent:
         raise ValueError(f'The original log lacks the structural columns {absent}')
-    # A missing resource is allowed: many logs do not record one for every event.
+    # An event without a case id belongs to no case, so it is dropped. A missing resource is
+    # allowed: many logs do not record one for every event.
+    log = log[log[source.case_column].notna()]
     incomplete = [
-        name
-        for name in (source.case_column, source.activity_column, source.timestamp_column)
-        if log[name].isna().any()
+        name for name in (source.activity_column, source.timestamp_column) if log[name].isna().any()
     ]
     if incomplete:
         raise ValueError(f'The columns {incomplete} miss values')
