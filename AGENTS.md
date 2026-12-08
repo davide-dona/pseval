@@ -75,6 +75,11 @@ User-facing documentation lives in [`docs/`](docs), linked from [`README.md`](RE
 change to the public API, the protocol, the task format, or a metric updates its page in the same
 change; the docs explain usage and never restate the contracts of these guides.
 
-- Each fact has one page that owns it; every other page links there. The protocol page owns what
-  is fitted on train, the tasks page the task format, and `docs/metrics/` what each metric
-  measures, one page per `Family`.
+- `docs/installation.md` covers requirements and setup, `docs/concepts/` what a reported number
+  means, `docs/usage/` one short how-to guide per task a user does, and `docs/api/` the
+  signatures of every public name, one page per entry point. A change to `__all__` or to a
+  public signature updates `docs/api/`.
+- Each fact has one page that owns it; every other page links there. `concepts/protocol.md` owns
+  what is fitted on train, `concepts/tasks.md` the task format, `concepts/scoring.md` how scores
+  are averaged and when results compare, and `concepts/metrics/` what each metric measures, one
+  page per `Family`.

@@ -1,12 +1,20 @@
 # Tasks
 
-The pseval benchmark is a collection of four tasks: `sepsis`, `bpic12`, `bpic17`, and `bpic19`.
-Each task comes from one event log. A task is one directory holding everything an evaluation
-needs: the splits a model learns from and is tested on, the state fitted on train that bounds
-generation and scoring, and the recipe it was built from. You can build your own task in the same
-format (see [Custom tasks](custom-tasks.md)).
+A task is one directory holding everything an evaluation needs: the splits a model learns from
+and is tested on, the state fitted on train that bounds generation and scoring, and the recipe it
+was built from. The pseval benchmark is the collection of four published tasks, and you can build
+your own task in the same format (see [Build a custom task](../usage/build-a-custom-task.md)).
 
 ## Published tasks
+
+Each published task is built from one public event log:
+
+| Task | Event log |
+| --- | --- |
+| `sepsis` | Sepsis Cases: patient pathways in a Dutch hospital. |
+| `bpic12` | BPI Challenge 2012: loan applications at a Dutch bank. |
+| `bpic17` | BPI Challenge 2017: loan applications at a Dutch bank. |
+| `bpic19` | BPI Challenge 2019: purchase orders at a multinational company. |
 
 Open a task of the benchmark by name:
 
@@ -20,7 +28,8 @@ current.
 
 ## Local tasks
 
-Open any task directory on disk, such as one built with `pseval.Task.build`:
+Open any task directory on disk, such as one built with `pseval.Task.build` (see
+[Build a custom task](../usage/build-a-custom-task.md)):
 
 ```python
 task = pseval.Task.from_directory('tasks/mylog')
@@ -52,6 +61,6 @@ up to and including it.
 `pseval.Log` reads a split as a table of cases and a table of events: see
 [Models](models.md#what-a-model-reads).
 
-`task.digest` is a hash of every file. Every generations and scores file records the digest
-of the task it came from, and pseval refuses to score or compare files from another task, so two
-results are comparable only when their digests match.
+`task.digest` is a hash of every file of the task. Two tasks with the same digest hold the same
+splits, recipe, and fitted state, which is what makes two results comparable (see
+[Scoring](scoring.md#comparable-results)).

@@ -1,14 +1,8 @@
 # Metrics
 
-pseval scores a model one test prefix at a time. For each scored prefix it compares the model's
-`K` samples with the observed suffix and writes one value per metric to a row of the scores file.
-`Scores.summary()` and `pseval.validate` then take the equal-weight mean of each metric over the
-prefixes. A case contributes one row per scored prefix, so a long case weighs more than a short
-one.
-
-Every metric compares activities through the task's vocabulary: an activity that train never
-holds, whether observed or sampled, counts as the one unknown activity `UNK` (see
-[Models](../models.md#activities-unseen-in-train)).
+Each metric compares a model's `K` samples for one prefix with the observed suffix and gives one
+value; [Scoring](../scoring.md) explains how those values are averaged into a reported number.
+This page explains which metrics rank models and lists them all, and each family has its own page.
 
 ## Proper scores and diagnostics
 
@@ -62,20 +56,7 @@ activities and the times of a suffix together.
 
 ## Selecting metrics in code
 
-`pseval.metrics.metric_names` names the metric columns of a family, or the proper ones, so you can
-pick or group them in a summary:
-
-```python
-import wandb
-from pseval import metrics
-
-summary = pseval.validate(model, task)
-for family in metrics.Family:
-    wandb.log(
-        {
-            f'{family}/{name}': summary.overall[name]
-            for name in metrics.metric_names(families=[family])
-        }
-    )
-ranking = summary.overall[metrics.metric_names(proper=True)]
-```
+`pseval.metrics.metric_names` names the metric columns of chosen families, or only the proper
+ones, so you can pick or group them in a summary (see
+[Select on validation](../../usage/select-on-validation.md#group-metrics-by-family) and
+[`pseval.metrics`](../../api/metrics.md)).

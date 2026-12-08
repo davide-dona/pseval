@@ -1,4 +1,4 @@
-# Custom tasks
+# Build a custom task
 
 You can build a task from any event log stored as a CSV file, with the same protocol as the
 published ones. A build reads a **recipe**: the task's name, a `Source` that says how to read
@@ -47,10 +47,11 @@ The original log may not already hold a column named `case_id`, `activity`, `res
 may not be one of those four, nor be named `shortest_prefix_length`, `longest_prefix_length`, or
 `events`, which the split format adds.
 
-These are the values of the pseval protocol, the one every published task uses; any
-published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a
-field only if you mean to evaluate under a different protocol; [Protocol](protocol.md) explains
-what each one controls.
+The `Protocol` above holds the values of the pseval protocol, the one every published task uses.
+Any published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a
+field only if you mean to evaluate under a different protocol, since results under different
+protocols are not comparable. [Protocol](../concepts/protocol.md) explains what each field
+controls.
 
 ## Build and open
 
@@ -59,16 +60,17 @@ task = pseval.Task.build(recipe, log_path='logs/mylog.csv', directory='tasks/myl
 ```
 
 `Task.build` filters and splits the log, fits the state of the train split (see
-[Protocol](protocol.md#what-is-fitted-on-train)), and writes the directory. It refuses a
-directory that already exists. Later, open the task with:
+[Protocol](../concepts/protocol.md#what-is-fitted-on-train)), and writes the directory. It refuses
+a directory that already exists. Later, open the task with:
 
 ```python
 task = pseval.Task.from_directory('tasks/mylog')
 ```
 
-The directory stores the recipe as `recipe.json`, so it records exactly how it was made. To
-build again from that file, read it with `pseval.Recipe.load(path)`. Loading requires
-every field: a recipe has no defaults, so a recipe file keeps its meaning across pseval releases.
+The directory stores the recipe as `recipe.json`, so it records exactly how it was made (see
+[Tasks](../concepts/tasks.md#what-a-task-holds)). `recipe.save(path)` writes a recipe to any file,
+and `pseval.Recipe.load(path)` reads it back to build again. Loading requires every field: a
+recipe has no defaults, so a recipe file keeps its meaning across pseval releases.
 
 ## Reproducibility
 

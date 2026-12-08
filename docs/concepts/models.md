@@ -73,9 +73,9 @@ activities with it, so it tells apart exactly the activities scoring does.
 
 ## Baselines
 
-`pseval.baselines` holds models to report beside your own. They take the task and read its
-train split. They are ordinary models: generate
-and score them exactly like yours.
+`pseval.baselines` holds two models to report beside your own. They read the task's train split
+and are ordinary models, generated and scored exactly like yours (see
+[Compare with baselines](../usage/compare-with-baselines.md)).
 
 `Unconditional` ignores the prefix: each sample is the observed suffix of a train prefix drawn
 uniformly from all of them, so its forecast is the marginal suffix distribution over train. A
@@ -87,17 +87,3 @@ from all of them. It takes `k` as large as it can, starting from the whole prefi
 the oldest activity until at least `min_matches` train prefixes match. When not even the last
 activity matches that many, it samples like `Unconditional`. A model that does not beat it
 learns little beyond the recent order of activities.
-
-```python
-from pseval import baselines
-
-baseline = baselines.Unconditional(task, seed=0)
-# or: baselines.BackoffMatching(task, min_matches=10, seed=0)
-generations = pseval.generate(
-    model=baseline,
-    task=task,
-    path='unconditional_generations.parquet',
-    model_name='unconditional',
-)
-pseval.score(generations, task, path='unconditional_scores.parquet')
-```

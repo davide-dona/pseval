@@ -45,38 +45,45 @@ class MyModel:
         ...  # one Forecast per prefix, in batch order
 ```
 
-[Models](docs/models.md) explains what a batch holds and how to build a `Forecast`.
+[Models](docs/concepts/models.md) explains what a batch holds and how to build a `Forecast`.
 
 ### Open a task and train
 
 ```python
 task = pseval.Task.from_hub('sepsis')
+# or, for a task you built: pseval.Task.from_directory('tasks/mylog')
 model = train(task.train, task.validation)  # yours
 ```
 
 The test split is never handed to a model whole.
 
-### Select on validation
-
-```python
-summary = pseval.validate(model, task)
-```
-
-`pseval.validate` scores a model on validation, so you can compare candidates without touching
-test.
-
-### Generate and score on test
+### Generate on test
 
 ```python
 generations = pseval.generate(
     model=model, task=task, path='generations.parquet', model_name='mine'
 )
-scores = pseval.Scores.read(pseval.score(generations, task, path='scores.parquet'))
-print(scores.summary().overall['signature_kernel_score'])
 ```
 
+`pseval.generate` asks the model for samples on every scored test prefix and writes them to a
+generations file, which `pseval.GenerationsReader` reads back.
+
+### Score on test
+
+```python
+pseval.score(generations, task, path='scores.parquet')
+
+scores = pseval.Scores.read('scores.parquet')
+print(scores.summary().overall)
+```
+
+`pseval.score` scores the generations against the observed test suffixes and writes a scores
+file, which `pseval.Scores.read` reads back. `scores.summary()` averages every metric over the
+scored prefixes, and `scores.frame` holds one row per prefix, with its prefix and suffix lengths,
+for any other breakdown.
+
 Lower is better on every proper score, and `signature_kernel_score` is the headline one (see
-[Metrics](docs/metrics/index.md)). The models in `pseval.baselines` are evaluated exactly like
+[Metrics](docs/concepts/metrics/index.md)). The models in `pseval.baselines` are evaluated exactly like
 yours, so you can report them beside it.
 
 ## Benchmark tasks
@@ -89,16 +96,22 @@ yours, so you can report them beside it.
 | `bpic19` | BPI Challenge 2019: purchase orders at a multinational company. |
 
 You can build a task in the same format from your own log (see
-[Custom tasks](docs/custom-tasks.md)).
+[Build a custom task](docs/usage/build-a-custom-task.md)).
 
 ## Documentation
 
-- [Quickstart](docs/quickstart.md): evaluate a model end to end.
-- [Models](docs/models.md): what a model receives and must return, and the baselines.
-- [Metrics](docs/metrics/index.md): what each score measures and which ones rank models.
-- [Tasks](docs/tasks.md): the tasks of the pseval benchmark and what a task holds.
-- [Custom tasks](docs/custom-tasks.md): build a task from your own log.
-- [Protocol](docs/protocol.md): how a log becomes train, validation, and test.
+- [Installation](docs/installation.md): requirements, the GPU, and how tasks are downloaded.
+- [Concepts](docs/concepts/index.md): tasks, the protocol, models, scoring, and
+  [metrics](docs/concepts/metrics/index.md).
+- Usage guides:
+  [evaluate a model](docs/usage/evaluate-a-model.md),
+  [select on validation](docs/usage/select-on-validation.md),
+  [compare with baselines](docs/usage/compare-with-baselines.md),
+  [build a custom task](docs/usage/build-a-custom-task.md),
+  [save and load results](docs/usage/save-and-load-results.md),
+  [configure runs](docs/usage/configure-runs.md).
+- [API reference](docs/api/index.md): every public class and function, with its arguments and
+  return type.
 
 ## License
 
