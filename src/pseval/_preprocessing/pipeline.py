@@ -67,10 +67,10 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[case_li
         varying = counts.columns[(counts > 1).any()].tolist()
         if varying:
             raise ValueError(f'The case columns {varying} vary within a case')
-    timestamps = pd.to_datetime(log[source.timestamp_column], format='mixed')
-    if timestamps.dt.tz is not None:
-        timestamps = timestamps.dt.tz_convert('UTC').dt.tz_localize(None)
-    log[source.timestamp_column] = timestamps
+    # Parsing into UTC accepts a log mixing UTC offsets, as one in local time across a daylight
+    # saving change does, and leaves a timestamp without an offset as it is.
+    timestamps = pd.to_datetime(log[source.timestamp_column], format='mixed', utc=True)
+    log[source.timestamp_column] = timestamps.dt.tz_localize(None)
     return _cases_of(log, source=source)
 
 
