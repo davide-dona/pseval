@@ -4,11 +4,10 @@ import numpy as np
 
 from pseval._log import case as case_lib
 from pseval._log import log as log_lib
-from pseval._preprocessing import timed_case
 from pseval._task import splits as splits_lib
 
 
-def sort_cases(cases: Sequence[timed_case.TimedCase]) -> list[timed_case.TimedCase]:
+def sort_cases(cases: Sequence[case_lib.Case]) -> list[case_lib.Case]:
     """Order cases by start time, ties broken by case id."""
     by_id = sorted(cases, key=lambda case: case.case_id)
     # A stable sort by start keeps cases starting together in case id order.
@@ -17,7 +16,7 @@ def sort_cases(cases: Sequence[timed_case.TimedCase]) -> list[timed_case.TimedCa
 
 
 def out_of_time_split(
-    cases: Sequence[timed_case.TimedCase],
+    cases: Sequence[case_lib.Case],
     *,
     validation_fraction: float,
     test_fraction: float,
@@ -69,7 +68,7 @@ def out_of_time_split(
 
 
 def _scored_test_prefix_lengths(
-    case: timed_case.TimedCase, *, separation: np.datetime64 | None, window_start: np.datetime64
+    case: case_lib.Case, *, separation: np.datetime64 | None, window_start: np.datetime64
 ) -> range:
     """The scored prefix lengths of a test case.
 
@@ -92,16 +91,14 @@ def _scored_test_prefix_lengths(
 
 
 def _log(
-    cases: Sequence[timed_case.TimedCase],
+    cases: Sequence[case_lib.Case],
     *,
     scored_prefix_lengths: Mapping[case_lib.CaseId, range] | None = None,
 ) -> log_lib.Log:
-    """Turn cases into a `Log` of cases holding no event timestamp.
+    """Gather cases into a `Log`.
 
     Without scored prefix lengths, every prefix of a case is scored: from 1 to its length minus 1.
     """
     if scored_prefix_lengths is None:
         scored_prefix_lengths = {case.case_id: range(1, len(case)) for case in cases}
-    return log_lib.Log(
-        cases=[case.to_case() for case in cases], scored_prefix_lengths=scored_prefix_lengths
-    )
+    return log_lib.Log(cases=cases, scored_prefix_lengths=scored_prefix_lengths)

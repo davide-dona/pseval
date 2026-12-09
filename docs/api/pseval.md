@@ -130,15 +130,16 @@ A frozen dataclass: one case and its events, in time order. `len(case)` is its n
 | Member | Type | Holds |
 | --- | --- | --- |
 | `case_id` | `str` | The case's id, unique within its log. |
-| `case_start` | `pd.Timestamp` | The naive UTC timestamp of the case's first event. |
+| `timestamps` | `np.ndarray` | `[L]` the time of each event, as naive UTC `datetime64[ns]`. |
 | `activities` | `np.ndarray` | `[L]` the activity name of each event. |
 | `resources` | `np.ndarray` | `[L]` the resource of each event, None where the original log gives none. |
-| `inter_event_minutes` | `np.ndarray` | `[L]` float64 minutes before each event, zero at the first. |
+| `inter_event_minutes` | `np.ndarray` | Property: `[L]` float64 minutes before each event, zero at the first, derived from `timestamps`. |
+| `start`, `stop` | `np.datetime64` | Properties: the time of the case's first and last event. |
 | `attributes` | `Mapping[str, Any]` | The recipe's case columns, by name. |
 | `event_attributes` | `Mapping[str, np.ndarray]` | Every other column of the original log by name, each `[L]`. |
 
 Every array is read-only.
-| `prefix(length)` | `Prefix` | The first `length` events, copied, with the case's id, start, and attributes. |
+| `prefix(length)` | `Prefix` | The first `length` events, copied, with the case's id and attributes. |
 | `suffix(length)` | `Suffix` | The events after the first `length`. |
 
 ### `Prefix`

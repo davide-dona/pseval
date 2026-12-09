@@ -14,9 +14,12 @@ it only the prefixes it is asked about, never an event past a prefix's last.
 `log.cases` holds the log's cases, each a `pseval.Case`, in the order of case start. A case
 holds:
 
-- `case_id`, and `case_start`, the naive UTC timestamp of its first event;
-- `activities`, `resources`, and `inter_event_minutes`, one array each in time order. An event
-  holds no timestamp (see [Tasks](tasks.md#what-a-task-holds) for how its time is recovered);
+- `case_id`;
+- `timestamps`, `activities`, and `resources`, one array each in time order, the timestamps as
+  naive UTC `datetime64[ns]`, from which a model can extract calendar features such as the hour
+  or the weekday;
+- `inter_event_minutes`, derived from the timestamps: the minutes before each event, zero at the
+  first, the unit a model samples times in;
 - `attributes`, the case attributes the recipe names in `Source.case_columns`, by name;
 - `event_attributes`, every other column of the original log, by name, one array each.
 

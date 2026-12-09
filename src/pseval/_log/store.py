@@ -3,7 +3,6 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
-import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -17,10 +16,9 @@ _FIELDS = [
     ('case_id', pa.large_string()),
     ('shortest_prefix_length', pa.int64()),
     ('longest_prefix_length', pa.int64()),
-    ('case_start', pa.timestamp('ns')),
+    ('timestamps', pa.list_(pa.timestamp('ns'))),
     ('activities', pa.list_(pa.string())),
     ('resources', pa.list_(pa.string())),
-    ('inter_event_minutes', pa.list_(pa.float64())),
 ]
 
 
@@ -58,10 +56,9 @@ def _encode(log: log_lib.Log) -> pa.Table:
         'case_id': [case.case_id for case in cases],
         'shortest_prefix_length': [lengths.start for lengths in scored],
         'longest_prefix_length': [lengths.stop - 1 for lengths in scored],
-        'case_start': [case.case_start for case in cases],
+        'timestamps': [case.timestamps for case in cases],
         'activities': [case.activities for case in cases],
         'resources': [case.resources for case in cases],
-        'inter_event_minutes': [case.inter_event_minutes for case in cases],
     }
     columns = {
         name: pa.array(values[name], type=type_, from_pandas=True) for name, type_ in _FIELDS
@@ -81,7 +78,7 @@ def _decode(table: pa.Table) -> log_lib.Log:
     """
     events = {
         name: _per_case(table.column(name).combine_chunks())
-        for name in ('activities', 'resources', 'inter_event_minutes')
+        for name in ('timestamps', 'activities', 'resources')
     }
     attributes = (
         table.column('attributes').to_pylist()
@@ -97,20 +94,13 @@ def _decode(table: pa.Table) -> log_lib.Log:
     cases = [
         case_lib.Case(
             case_id=case_lib.CaseId(case_id),
-            case_start=pd.Timestamp(case_start),
+            timestamps=events['timestamps'][index],
             activities=events['activities'][index],
             resources=events['resources'][index],
-            inter_event_minutes=events['inter_event_minutes'][index],
             attributes=attributes[index],
             event_attributes={name: column[index] for name, column in event_attributes.items()},
         )
-        for index, (case_id, case_start) in enumerate(
-            zip(
-                table.column('case_id').to_pylist(),
-                table.column('case_start').to_pylist(),
-                strict=True,
-            )
-        )
+        for index, case_id in enumerate(table.column('case_id').to_pylist())
     ]
     scored = zip(
         table.column('shortest_prefix_length').to_pylist(),

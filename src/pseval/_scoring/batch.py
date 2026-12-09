@@ -79,10 +79,9 @@ def _without_attributes(case: case_lib.Case) -> case_lib.Case:
     receives a light copy."""
     return case_lib.Case(
         case_id=case.case_id,
-        case_start=case.case_start,
+        timestamps=case.timestamps,
         activities=case.activities,
         resources=case.resources,
-        inter_event_minutes=case.inter_event_minutes,
         attributes={},
         event_attributes={},
     )

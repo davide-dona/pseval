@@ -38,7 +38,7 @@ recipe = pseval.Recipe(
 | Field | Meaning |
 | --- | --- |
 | `separator` | The CSV field separator. |
-| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns holding each event's case id, activity, resource, and time. The first three are read as text. The timestamps become each case's `case_start` and each event's `inter_event_minutes`. |
+| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns holding each event's case id, activity, resource, and time. The first three are read as text. The timestamps are converted to naive UTC and kept on each event. |
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. |
 | `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Every other column is an event attribute. |
 

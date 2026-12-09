@@ -4,13 +4,14 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
-from pseval._preprocessing import filters, timed_case
+from pseval._log import case as case_lib
+from pseval._preprocessing import filters
 from pseval._preprocessing import split as split_lib
 from pseval._task import recipe as recipe_lib
 from pseval._task import splits as splits_lib
 
 
-def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[timed_case.TimedCase]:
+def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[case_lib.Case]:
     """Read an original log into its cases, checking it holds what a task needs.
 
     Args:
@@ -70,10 +71,10 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[timed_c
     if timestamps.dt.tz is not None:
         timestamps = timestamps.dt.tz_convert('UTC').dt.tz_localize(None)
     log[source.timestamp_column] = timestamps
-    return timed_case.cases_of(log, source=source)
+    return _cases_of(log, source=source)
 
 
-def length_cutoff(protocol: recipe_lib.Protocol, cases: Sequence[timed_case.TimedCase]) -> int:
+def length_cutoff(protocol: recipe_lib.Protocol, cases: Sequence[case_lib.Case]) -> int:
     """The case length above which a case is dropped.
 
     Args:
@@ -89,7 +90,7 @@ def length_cutoff(protocol: recipe_lib.Protocol, cases: Sequence[timed_case.Time
 
 def split_log(
     protocol: recipe_lib.Protocol,
-    cases: Sequence[timed_case.TimedCase],
+    cases: Sequence[case_lib.Case],
     *,
     max_length: int,
 ) -> splits_lib.Splits:
@@ -110,7 +111,9 @@ def split_log(
         splits_lib.Splits: The split of the kept cases.
     """
     max_duration_days = float(
-        np.percentile([case.duration_days for case in cases], protocol.max_duration_percentile)
+        np.percentile(
+            [filters.duration_days(case) for case in cases], protocol.max_duration_percentile
+        )
     )
     cases = filters.drop_outlier_cases(
         cases, max_duration_days=max_duration_days, max_length=max_length
@@ -128,3 +131,52 @@ def split_log(
         test_fraction=protocol.test_fraction,
         window_start=window_start,
     )
+
+
+def _cases_of(log: pd.DataFrame, source: recipe_lib.Source) -> list[case_lib.Case]:
+    """Gather the rows of an original log into its cases.
+
+    Each case's events are put in time order by a stable sort, so events sharing a timestamp keep
+    the order the log gave them, which is the order prefix lengths count events in.
+
+    Args:
+        log: The log as read, one row per event, its timestamps parsed into naive UTC.
+        source: How the log was read, naming its structural and case columns.
+
+    Returns:
+        list[case_lib.Case]: The cases, in order of first appearance in the log.
+    """
+    # Nanosecond resolution, as a log file stores, whatever resolution pandas parsed.
+    times = log[source.timestamp_column].to_numpy().astype('datetime64[ns]')
+    activities = log[source.activity_column].to_numpy()
+    resources = log[source.resource_column].to_numpy()
+    # Every column other than the structural and case ones is an event attribute.
+    structural = {
+        source.case_column,
+        source.activity_column,
+        source.resource_column,
+        source.timestamp_column,
+        *source.case_columns,
+    }
+    event_attributes = {
+        name: log[name].to_numpy() for name in log.columns if name not in structural
+    }
+    # The rows of each case, in time order.
+    rows = [
+        positions[np.argsort(times[positions], kind='stable')]
+        for positions in log.groupby(source.case_column, sort=False).indices.values()
+    ]
+    firsts = [case_rows[0] for case_rows in rows]
+    case_ids = log[source.case_column].to_numpy()[firsts]
+    attributes = log.iloc[firsts][list(source.case_columns)].to_dict('records')
+    return [
+        case_lib.Case(
+            case_id=case_lib.CaseId(case_id),
+            timestamps=times[case_rows],
+            activities=activities[case_rows],
+            resources=resources[case_rows],
+            attributes=case_attributes,
+            event_attributes={name: column[case_rows] for name, column in event_attributes.items()},
+        )
+        for case_id, case_attributes, case_rows in zip(case_ids, attributes, rows, strict=True)
+    ]

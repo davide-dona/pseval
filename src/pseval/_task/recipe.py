@@ -18,8 +18,7 @@ class Source:
         case_column: The case id, read as text.
         activity_column: The activity, read as text.
         resource_column: The resource, read as text and possibly missing.
-        timestamp_column: The event time, from which `case_start` and `inter_event_minutes` are
-            derived.
+        timestamp_column: The event time, kept as naive UTC in each case's `timestamps`.
         text_columns: Columns read as text rather than inferred, such as codes with leading zeros.
         case_columns: Case attributes, constant within each case, such as a customer segment.
             Every other column is an event attribute.
