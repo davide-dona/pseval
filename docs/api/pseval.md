@@ -288,7 +288,7 @@ A frozen dataclass: the equal-weight mean of every metric over a set of prefixes
 | Field | Type | Holds |
 | --- | --- | --- |
 | `prefixes` | `int` | How many prefixes were summarized. |
-| `overall` | `pd.Series` | One mean per metric, indexed by metric name. |
+| `overall` | `dict[str, float]` | The mean of each metric, by metric name, in the order of `pseval.metrics.metric_names()`. |
 
 ## Results
 

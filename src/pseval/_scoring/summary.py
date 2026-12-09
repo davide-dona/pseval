@@ -11,11 +11,12 @@ class Summary:
 
     Attributes:
         prefixes: How many prefixes were summarized.
-        overall: One value per metric, indexed by metric name.
+        overall: The mean of each metric, by metric name, in `pseval.metrics.metric_names()`
+            order.
     """
 
     prefixes: int
-    overall: pd.Series
+    overall: dict[str, float]
 
 
 def summarize(frame: pd.DataFrame) -> Summary:
@@ -27,4 +28,7 @@ def summarize(frame: pd.DataFrame) -> Summary:
     Returns:
         Summary: The mean of every metric.
     """
-    return Summary(prefixes=len(frame), overall=frame[evaluator_lib.metric_names()].mean())
+    return Summary(
+        prefixes=len(frame),
+        overall={name: float(frame[name].mean()) for name in evaluator_lib.metric_names()},
+    )

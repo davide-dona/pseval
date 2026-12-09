@@ -9,8 +9,8 @@ summary = pseval.validate(model, task)
 print(summary.prefixes, summary.overall['signature_kernel_score'])
 ```
 
-`summary.overall` holds each metric's mean over the validation prefixes, indexed by metric name,
-and `summary.prefixes` counts those prefixes.
+`summary.overall` is a dictionary holding each metric's mean over the validation prefixes, by
+metric name, and `summary.prefixes` counts those prefixes.
 
 ## Choose a selection metric
 
@@ -25,7 +25,7 @@ from pseval import metrics
 
 summaries = {name: pseval.validate(model, task) for name, model in candidates.items()}
 best = min(summaries, key=lambda name: summaries[name].overall['signature_kernel_score'])
-print(summaries[best].overall[metrics.metric_names(proper=True)])
+print({name: summaries[best].overall[name] for name in metrics.metric_names(proper=True)})
 ```
 
 `metrics.metric_names(proper=True)` names every proper score, so the last line prints all the
