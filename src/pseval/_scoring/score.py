@@ -4,15 +4,15 @@ import os
 import pathlib
 from concurrent import futures
 
-import pyarrow as pa
 import torch
 import tqdm
 
 from pseval import _provenance as provenance_lib
 from pseval._generation import store as generation_store
-from pseval._scoring import batch as batch_lib
+from pseval._scoring import scorer as scorer_lib
 from pseval._scoring import store as scoring_store
 from pseval._task import task as task_lib
+from pseval.metrics import _score as score_lib
 
 # The most scoring processes started when none are asked for. On a CUDA device, each opens its own
 # CUDA context there and gets an equal share of its memory.
@@ -24,8 +24,7 @@ class _Worker:
     """What one pool process holds for the whole of its life."""
 
     generations: generation_store.GenerationsReader
-    scorer: batch_lib.Scorer
-    device: torch.device
+    scorer: scorer_lib.Scorer
 
 
 # Set by `_init_worker` in each pool process and read by `_score_block` there.
@@ -33,20 +32,18 @@ _worker: _Worker
 
 
 def _init_worker(
-    generations: pathlib.Path, scorer: batch_lib.Scorer, device: torch.device, processes: int
+    generations: pathlib.Path, scorer: scorer_lib.Scorer, device: torch.device, processes: int
 ) -> None:
     global _worker
     if device.type == 'cuda':
         # Each process gets an equal share of the device memory, so none runs out of it.
         torch.cuda.set_per_process_memory_fraction(1 / processes, device)
-    _worker = _Worker(
-        generations=generation_store.GenerationsReader(generations), scorer=scorer, device=device
-    )
+    _worker = _Worker(generations=generation_store.GenerationsReader(generations), scorer=scorer)
 
 
-def _score_block(index: int) -> pa.Table:
-    """Score one block of the generations file, one scores row per prefix."""
-    return _worker.scorer.score(_worker.generations.read_block(index), device=_worker.device)
+def _score_block(index: int) -> list[score_lib.Score]:
+    """Score one block of the generations file, one score per prefix."""
+    return _worker.scorer.score(_worker.generations.read_block(index))
 
 
 def score(
@@ -61,8 +58,8 @@ def score(
 
     The file must be one `pseval.generate` wrote on this task, whose forecasts it checked, so
     they are trusted here. Observed suffixes are read from the task. Each block is scored in a
-    worker process; the scores file holds one row per prefix in file order, with every
-    metric, and a provenance naming the model, the task, and the generations file.
+    worker process and written as one block of the scores file, which holds one score per
+    prefix in file order and a provenance naming the model, the task, and the generations file.
 
     Args:
         generations: The generations file, from `pseval.generate`.
@@ -90,9 +87,9 @@ def score(
         generations=provenance_lib.digest(generations),
     )
     processes = workers if workers is not None else min(os.cpu_count() or 1, MAX_DEFAULT_WORKERS)
-    scorer = batch_lib.Scorer.of(task=task, log=task_lib.read_test_split(task))
-    tables = []
+    scorer = scorer_lib.Scorer.of(task=task, log=task_lib.read_test_split(task), device=device)
     with (
+        scoring_store.ScoresWriter(path=path, provenance=provenance) as writer,
         tqdm.tqdm(total=num_prefixes, desc='Scoring', unit='prefix') as progress,
         # Spawned rather than forked, so each process can open its own CUDA context.
         futures.ProcessPoolExecutor(
@@ -102,9 +99,8 @@ def score(
             initargs=(generations, scorer, device, processes),
         ) as executor,
     ):
-        for table in executor.map(_score_block, range(num_blocks)):
-            tables.append(table)
-            progress.update(table.num_rows)
-    with scoring_store.ScoresWriter(path=path, provenance=provenance) as writer:
-        writer.write(tables)
+        # Blocks come back in file order, and each is written as one block once scored.
+        for scores in executor.map(_score_block, range(num_blocks)):
+            writer.write(scores)
+            progress.update(len(scores))
     return path

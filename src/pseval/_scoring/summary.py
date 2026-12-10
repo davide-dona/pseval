@@ -1,13 +1,16 @@
 import dataclasses
+from collections.abc import Iterable
+from typing import Self
 
-import pandas as pd
+import numpy as np
 
 from pseval.metrics import _evaluator as evaluator_lib
+from pseval.metrics import _score as score_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Summary:
-    """Equal-weight means of every metric.
+    """Equal-weight means of every metric over a set of prefixes.
 
     Attributes:
         prefixes: How many prefixes were summarized.
@@ -18,17 +21,22 @@ class Summary:
     prefixes: int
     overall: dict[str, float]
 
+    @classmethod
+    def of(cls, scores: Iterable[score_lib.Score]) -> Self:
+        """Summarize the scores of a set of prefixes, each weighing the same.
 
-def summarize(frame: pd.DataFrame) -> Summary:
-    """Equal-weight means of every metric column.
+        Args:
+            scores: The score of each prefix, at least one.
 
-    Args:
-        frame: One scores file row per prefix.
-
-    Returns:
-        Summary: The mean of every metric.
-    """
-    return Summary(
-        prefixes=len(frame),
-        overall={name: float(frame[name].mean()) for name in evaluator_lib.metric_names()},
-    )
+        Returns:
+            Summary: The mean of every metric.
+        """
+        names = evaluator_lib.metric_names()
+        # [N, M] Each prefix's value of each metric.
+        values = np.array([[score.values[name] for name in names] for score in scores])
+        return cls(
+            prefixes=len(values),
+            overall={
+                name: float(mean) for name, mean in zip(names, values.mean(axis=0), strict=True)
+            },
+        )

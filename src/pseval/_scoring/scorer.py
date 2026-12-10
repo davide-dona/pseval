@@ -2,16 +2,15 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import Self
 
-import pyarrow as pa
 import torch
 
 from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
-from pseval._scoring import store as scoring_store
 from pseval._task import task as task_lib
 from pseval.metrics import _evaluator as evaluator_lib
 from pseval.metrics import _pairing as pairing_lib
+from pseval.metrics import _score as score_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -29,24 +28,23 @@ class Scorer:
     cases: Mapping[case_lib.CaseId, case_lib.Case]
 
     @classmethod
-    def of(cls, task: task_lib.Task, log: log_lib.Log) -> Self:
+    def of(cls, task: task_lib.Task, log: log_lib.Log, device: torch.device) -> Self:
         """Build the scorer of a task's split.
 
         Args:
             task: The task whose fitted state scores.
             log: The split of `task` the scored prefixes are taken from.
+            device: The device the signature kernels are solved on.
 
         Returns:
             Scorer: The scorer of prefixes of `log`.
         """
         return cls(
-            evaluator=evaluator_lib.Evaluator.of(task),
+            evaluator=evaluator_lib.Evaluator.of(task=task, device=device),
             cases={case.case_id: _without_attributes(case) for case in log.cases},
         )
 
-    def score(
-        self, forecasts: Sequence[forecast_lib.Forecast], *, device: torch.device
-    ) -> pa.Table:
+    def score(self, forecasts: Sequence[forecast_lib.Forecast]) -> list[score_lib.Score]:
         """Score a batch of forecasts against the observed suffixes of their prefixes.
 
         The forecasts must have passed the checks of `_model.sampling.forecast_batches` when they
@@ -54,23 +52,15 @@ class Scorer:
 
         Args:
             forecasts: The forecasts to score, at least one, for prefixes of the scorer's split.
-            device: The device the signature kernels are solved on.
 
         Returns:
-            pa.Table: One scores file row per forecast, in input order.
+            list[score_lib.Score]: The score of each forecast, in input order.
         """
-        pairings = [
-            pairing_lib.Pairing(case=self.cases[forecast.prefix_ref.case_id], forecast=forecast)
-            for forecast in forecasts
-        ]
-        return pa.table(
-            {
-                'case_id': [pairing.prefix_ref.case_id for pairing in pairings],
-                'prefix_length': [pairing.prefix_ref.length for pairing in pairings],
-                'suffix_length': [len(pairing.observed) for pairing in pairings],
-                **self.evaluator.compute(pairings=pairings, device=device),
-            },
-            schema=scoring_store.SCHEMA,
+        return self.evaluator.score(
+            [
+                pairing_lib.Pairing(case=self.cases[forecast.prefix_ref.case_id], forecast=forecast)
+                for forecast in forecasts
+            ]
         )
 
 

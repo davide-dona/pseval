@@ -11,8 +11,8 @@ write a model, evaluate it, and read the results. Every path argument takes a `s
 - Models: [`SuffixModel`](#suffixmodel), [`Forecast`](#forecast),
   [`PredictedSuffix`](#predictedsuffix)
 - Evaluation: [`validate`](#validate), [`generate`](#generate), [`score`](#score),
-  [`Summary`](#summary)
-- Results: [`GenerationsReader`](#generationsreader), [`Scores`](#scores),
+  [`Score`](#score-1), [`Summary`](#summary)
+- Results: [`GenerationsReader`](#generationsreader), [`ScoresReader`](#scoresreader),
   [`Provenance`](#provenance)
 
 ## Tasks
@@ -280,10 +280,26 @@ Scores the generations file against the observed test suffixes and writes the sc
 `None`. Raises `ValueError` if the generations come from another task, leaving any earlier file at
 `path` as it was. See [Configure runs](../usage/configure-runs.md).
 
+### `Score`
+
+A frozen dataclass: every metric of a model's samples for one prefix, as a `Forecast` holds its
+samples. See [Scoring](../concepts/scoring.md#one-score-per-prefix).
+
+| Field | Type | Holds |
+| --- | --- | --- |
+| `prefix_ref` | `PrefixRef` | The prefix the scored samples continue. |
+| `values` | `dict[str, float]` | The value of each metric, by metric name, in the order of `pseval.metrics.metric_names()`. |
+
 ### `Summary`
 
 A frozen dataclass: the equal-weight mean of every metric over a set of prefixes. See
 [Scoring](../concepts/scoring.md#the-summary).
+
+```python
+Summary.of(scores: Iterable[Score]) -> Summary
+```
+
+`of` averages the scores of at least one prefix, each weighing the same.
 
 | Field | Type | Holds |
 | --- | --- | --- |
@@ -311,22 +327,24 @@ Raises `ValueError` if the file is not a generations file or holds no pseval pro
 | `read_block(index)` | `list[Forecast]` | The forecasts of block `index`, in file order. |
 | `read()` | `list[Forecast]` | Every forecast of the file, in file order. |
 
-### `Scores`
+### `ScoresReader`
 
-A frozen dataclass: the contents of a scores file. See
-[Save and load results](../usage/save-and-load-results.md#the-scores-file).
+A scores file, open for reading one block of scores at a time, like a `GenerationsReader`. Use it
+as a context manager. See [Save and load results](../usage/save-and-load-results.md#the-scores-file).
 
 ```python
-Scores.read(path: str | Path) -> Scores
+ScoresReader(path: str | Path)
 ```
 
 Raises `ValueError` if the file is not a scores file or holds no pseval provenance.
 
 | Member | Type | Holds |
 | --- | --- | --- |
-| `frame` | `pd.DataFrame` | One row per test prefix: `case_id`, `prefix_length`, `suffix_length`, then every metric in the order of `pseval.metrics.metric_names()`. |
 | `provenance` | `Provenance` | Where the scores come from. |
-| `summary()` | `Summary` | The equal-weight mean of every metric. |
+| `num_prefixes` | `int` | How many prefixes the file scores. |
+| `num_blocks` | `int` | How many blocks the file holds, those of its generations file. |
+| `read_block(index)` | `list[Score]` | The scores of block `index`, in file order. |
+| `read()` | `list[Score]` | Every score of the file, in file order. |
 
 ### `Provenance`
 

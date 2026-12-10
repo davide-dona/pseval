@@ -1,6 +1,7 @@
 # `pseval.metrics`
 
-Names of the metrics pseval computes, the columns of a scores file and the index of a summary.
+Names of the metrics pseval computes: the keys of `Score.values` and `Summary.overall`, and the
+metric columns of a scores file.
 [Metrics](../concepts/metrics/index.md) explains what each one measures.
 
 ## `Family`

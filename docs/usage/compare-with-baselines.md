@@ -32,10 +32,10 @@ the digest of the task it was scored on, so you can check that all of them come 
 
 ```python
 for path in ['scores.parquet', 'unconditional_scores.parquet', 'backoff_matching_scores.parquet']:
-    scores = pseval.Scores.read(path)
-    print(
-        scores.provenance.model,
-        scores.provenance.task[:12],
-        scores.summary().overall['signature_kernel_score'],
-    )
+    with pseval.ScoresReader(path) as reader:
+        print(
+            reader.provenance.model,
+            reader.provenance.task[:12],
+            pseval.Summary.of(reader.read()).overall['signature_kernel_score'],
+        )
 ```

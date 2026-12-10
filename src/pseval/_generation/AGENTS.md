@@ -20,4 +20,4 @@ Generation samples a model's suffixes for every test prefix and writes them to a
     `inter_event_minutes`, and its `Forecast.truncated` flag.
 
     Its `Provenance`, in the schema metadata, names the model and the task digest.
-- `GenerationsWriter` writes one block, per batch, and `GenerationsReader` reads one batch, per block.
+- `GenerationsWriter` writes one block per batch, and `GenerationsReader` reads one batch per block; both take the block handling from `_artifact.py` and own only the schema and how one forecast maps to one row.

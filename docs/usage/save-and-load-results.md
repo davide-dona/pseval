@@ -29,26 +29,33 @@ a `pseval.PredictedSuffix` with `activities` and `inter_event_minutes` (see
 ## The scores file
 
 `pseval.score` scores a generations file and writes the scores file to the `path` you give it,
-again replacing an existing file only on success. `pseval.Scores.read` reads it back:
+again replacing an existing file only on success. It holds one score per test prefix, in the
+order of the generations file and in the same blocks. `pseval.ScoresReader` reads it back like a
+generations file, each score a `pseval.Score` with the `prefix_ref` it answers and the `values`
+of every metric by name:
 
 ```python
-scores = pseval.Scores.read('scores.parquet')
-print(scores.summary().overall)
+with pseval.ScoresReader('scores.parquet') as reader:
+    scores = reader.read()
+print(pseval.Summary.of(scores).overall)
+print(scores[0].prefix_ref, scores[0].values['signature_kernel_score'])
 ```
 
-`scores.frame` is a DataFrame with one row per test prefix, in the order of the generations file:
-`case_id`, `prefix_length`, `suffix_length`, then one column per metric. `scores.summary()` takes
-the equal-weight mean of every metric column (see [Scoring](../concepts/scoring.md#the-summary)).
-For any other breakdown, group the frame yourself, for example by prefix length:
+`pseval.Summary.of` takes the equal-weight mean of every metric (see
+[Scoring](../concepts/scoring.md#the-summary)). On disk the file is a plain Parquet table, one row
+per prefix: `case_id`, `prefix_length`, then one column per metric. For any other breakdown, load
+it with pandas and group it yourself, for example by prefix length:
 
 ```python
-by_prefix_length = scores.frame.groupby('prefix_length')['signature_kernel_score'].mean()
+import pandas as pd
+
+frame = pd.read_parquet('scores.parquet')
+by_prefix_length = frame.groupby('prefix_length')['signature_kernel_score'].mean()
 ```
 
 ## Provenance
 
-Both files record where they come from: `reader.provenance` for a generations file and
-`scores.provenance` for a scores file, each a `pseval.Provenance` with the model's name, `model`,
-and the task's digest, `task`. A scores file also records `generations`, the digest of the
-generations file it was scored from. Check the task digests before comparing two results (see
+Both files record where they come from in their reader's `provenance`, a `pseval.Provenance`
+with the model's name, `model`, and the task's digest, `task`. A scores file also records
+`generations`, the digest of the generations file it was scored from. Check the task digests before comparing two results (see
 [Scoring](../concepts/scoring.md#comparable-results)).

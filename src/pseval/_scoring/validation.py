@@ -1,8 +1,7 @@
-import pyarrow as pa
 import torch
 
 from pseval._model import protocol, sampling
-from pseval._scoring import batch as batch_lib
+from pseval._scoring import scorer as scorer_lib
 from pseval._scoring import summary as summary_lib
 from pseval._task import task as task_lib
 
@@ -34,12 +33,11 @@ def validate(
             `max_suffix_length`, or with a sample whose inter-event times are not one finite,
             non-negative time per activity.
     """
-    device = torch.device(device)
     log = task.validation
-    scorer = batch_lib.Scorer.of(task=task, log=log)
-    # Score batch by batch, so only one batch of samples is held in memory
-    tables = [
-        scorer.score(batch, device=device)
+    scorer = scorer_lib.Scorer.of(task=task, log=log, device=torch.device(device))
+    # Score batch by batch, so only one batch of samples is held in memory.
+    return summary_lib.Summary.of(
+        score
         for batch in sampling.forecast_batches(
             model=model,
             log=log,
@@ -47,5 +45,5 @@ def validate(
             max_suffix_length=task.max_suffix_length,
             batch_size=batch_size,
         )
-    ]
-    return summary_lib.summarize(pa.concat_tables(tables).to_pandas())
+        for score in scorer.score(batch)
+    )

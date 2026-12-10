@@ -11,8 +11,22 @@ from pseval.metrics import _base as metrics_base
 from pseval.metrics import _pairing as pairing_lib
 
 
+@dataclasses.dataclass(frozen=True, eq=False)
+class ConformanceView:
+    """Whether a prefix, completed by each sample and by its observed suffix, satisfies the
+    Declare model.
+
+    Attributes:
+        samples: `[K]` bool whether the prefix completed by each sample satisfies the model.
+        observed: Whether the prefix completed by the observed suffix satisfies the model.
+    """
+
+    samples: np.ndarray
+    observed: bool
+
+
 @dataclasses.dataclass(frozen=True)
-class ConformanceMetrics(metrics_base.FamilyMetrics):
+class ConformanceMetrics(metrics_base.FamilyMetrics[ConformanceView]):
     """Checks whether the prefix, completed by each sample and by the observed suffix, satisfies
     the Declare model mined on train: the fraction of samples whose completed trace does, and
     whether the observed completed trace does.
@@ -27,20 +41,24 @@ class ConformanceMetrics(metrics_base.FamilyMetrics):
 
     family = metrics_base.Family.CONFORMANCE
     metrics = (
-        metrics_base.Metric(name='full_conformance_sample_rate'),
-        metrics_base.Metric(name='full_conformance_observed'),
+        metrics_base.Metric(
+            name='full_conformance_sample_rate',
+            proper=False,
+            compute=lambda view: view.samples.mean(),
+        ),
+        metrics_base.Metric(
+            name='full_conformance_observed', proper=False, compute=lambda view: view.observed
+        ),
     )
 
     declare: declare_lib.DeclareModel
 
     @classmethod
-    def of(cls, task: task_lib.Task) -> Self:
+    def of(cls, task: task_lib.Task, device: torch.device) -> Self:
+        del device  # Nothing here is solved on a device.
         return cls(declare=task_lib.declare_model(task))
 
-    def compute(
-        self, pairings: Sequence[pairing_lib.Pairing], *, device: torch.device
-    ) -> dict[str, np.ndarray]:
-        del device  # Nothing here is solved on a device.
+    def views(self, pairings: Sequence[pairing_lib.Pairing]) -> list[ConformanceView]:
         # Each pairing's samples, then its observed suffix, each completing its prefix, in one
         # batched check.
         full = self.declare.checker.check(
@@ -51,12 +69,8 @@ class ConformanceMetrics(metrics_base.FamilyMetrics):
             ]
         ).full
         traces_per_pairing = [len(pairing.forecast) + 1 for pairing in pairings]
-        per_pairing = np.split(
-            np.asarray(full, dtype=np.float64), np.cumsum(traces_per_pairing)[:-1]
-        )
-        return {
-            'full_conformance_sample_rate': np.array(
-                [checks[:-1].mean() for checks in per_pairing]
-            ),
-            'full_conformance_observed': np.array([checks[-1] for checks in per_pairing]),
-        }
+        per_pairing = np.split(np.asarray(full, dtype=bool), np.cumsum(traces_per_pairing)[:-1])
+        return [
+            ConformanceView(samples=checks[:-1], observed=bool(checks[-1]))
+            for checks in per_pairing
+        ]

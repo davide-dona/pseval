@@ -50,12 +50,13 @@ of its scores.
 ```python
 pseval.score(generations, task, path='scores.parquet')
 
-scores = pseval.Scores.read('scores.parquet')
-print(scores.summary().overall)
+with pseval.ScoresReader('scores.parquet') as reader:
+    summary = pseval.Summary.of(reader.read())
+print(summary.overall)
 ```
 
 `pseval.score` scores every forecast against its observed suffix and writes a scores file with
-one row per test prefix. `scores.summary()` averages every metric over those prefixes. Lower is
+one score per test prefix. `pseval.Summary.of` averages every metric over those prefixes. Lower is
 better on every proper score, and `signature_kernel_score` is the headline one (see
 [Metrics](../concepts/metrics/index.md)).
 

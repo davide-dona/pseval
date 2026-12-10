@@ -74,14 +74,15 @@ generations file, which `pseval.GenerationsReader` reads back.
 ```python
 pseval.score(generations, task, path='scores.parquet')
 
-scores = pseval.Scores.read('scores.parquet')
-print(scores.summary().overall)
+with pseval.ScoresReader('scores.parquet') as reader:
+    summary = pseval.Summary.of(reader.read())
+print(summary.overall)
 ```
 
 `pseval.score` scores the generations against the observed test suffixes and writes a scores
-file, which `pseval.Scores.read` reads back. `scores.summary()` averages every metric over the
-scored prefixes, and `scores.frame` holds one row per prefix, with its prefix and suffix lengths,
-for any other breakdown.
+file, which `pseval.ScoresReader` reads back as one `pseval.Score` per prefix, its metrics by
+name. `pseval.Summary.of` averages every metric over the scored prefixes, and the file is a plain
+Parquet table, one row per prefix, for any other breakdown.
 
 Lower is better on every proper score, and `signature_kernel_score` is the headline one (see
 [Metrics](docs/concepts/metrics/index.md)). The models in `pseval.baselines` are evaluated exactly like

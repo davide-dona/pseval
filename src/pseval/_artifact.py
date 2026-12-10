@@ -1,7 +1,8 @@
+import abc
 import json
 import pathlib
 import types
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Self
 
 import pyarrow as pa
@@ -34,13 +35,14 @@ def read_json(path: pathlib.Path) -> Any:
     return json.loads(path.read_text())
 
 
-class ArtifactWriter:
-    """A Parquet artifact, open for writing, its `Provenance` in the schema metadata.
+class ArtifactWriter[T](abc.ABC):
+    """A Parquet artifact of one row per prefix, open for writing one block per batch, its
+    `Provenance` in the schema metadata.
 
-    Used as a context manager. Row groups go to a `.partial` file beside the destination, which
+    Used as a context manager. Blocks go to a `.partial` file beside the destination, which
     replaces the destination only when the block ends without an exception. A failure removes the
     partial file and leaves any earlier artifact untouched. Each subclass passes the schema and
-    Parquet options of the file format its module owns.
+    Parquet options of the file format its module owns, and encodes one item as one row.
     """
 
     def __init__(
@@ -54,12 +56,13 @@ class ArtifactWriter:
         Args:
             path: Destination file, replaced if it exists once writing succeeds.
             provenance: Where the artifact comes from.
-            schema: The columns of every row group, without the provenance.
+            schema: The columns of every block, without the provenance.
             parquet_options: Keyword arguments of `pq.ParquetWriter`, such as the compression and
                 column encodings.
         """
         self._path = path
         self._partial = path.with_name(f'{path.name}.partial')
+        self._schema = schema
         self._writer = pq.ParquetWriter(
             where=self._partial, schema=provenance.stamp(schema), **(parquet_options or {})
         )
@@ -83,13 +86,28 @@ class ArtifactWriter:
         else:
             self._partial.unlink(missing_ok=True)
 
-    def _write_table(self, table: pa.Table) -> None:
-        """Write one table as one row group."""
-        self._writer.write_table(table)
+    def write(self, items: Sequence[T]) -> None:
+        """Write one batch as one block, one row per item.
+
+        Args:
+            items: The batch, in file order.
+        """
+        self._writer.write_table(
+            pa.Table.from_pylist(list(map(self._encode, items)), schema=self._schema)
+        )
+
+    @staticmethod
+    @abc.abstractmethod
+    def _encode(item: T) -> dict[str, Any]:
+        """The row of one item, by column name."""
 
 
-class ArtifactReader:
-    """Read a Parquet artifact, as written by `ArtifactWriter`."""
+class ArtifactReader[T](abc.ABC):
+    """A Parquet artifact written by `ArtifactWriter`, open for reading one block at a time.
+
+    Used as a context manager. `read_block` decodes one block, so a large file never sits in
+    memory whole. Each process that reads the file opens its own reader.
+    """
 
     def __init__(self, path: pathlib.Path, schema: pa.Schema) -> None:
         """
@@ -122,11 +140,42 @@ class ArtifactReader:
 
     @property
     def provenance(self) -> provenance_lib.Provenance:
+        """Where the file comes from."""
         return self._provenance
 
-    def read_table(self) -> pa.Table:
-        """Read every row of the file at once."""
-        return self._parquet.read()
+    @property
+    def num_blocks(self) -> int:
+        """How many blocks the file holds, one per batch it was written in."""
+        return self._parquet.num_row_groups
+
+    @property
+    def num_prefixes(self) -> int:
+        """How many prefixes the file holds, one per row."""
+        return self._parquet.metadata.num_rows
+
+    def read_block(self, index: int) -> list[T]:
+        """Decode one block.
+
+        Args:
+            index: The block, in `[0, num_blocks)`.
+
+        Returns:
+            list[T]: The block's items, in file order.
+        """
+        return list(map(self._decode, self._parquet.read_row_group(index).to_pylist()))
+
+    def read(self) -> list[T]:
+        """Decode every block at once, holding the whole file in memory.
+
+        Returns:
+            list[T]: Every item of the file, in file order.
+        """
+        return list(map(self._decode, self._parquet.read().to_pylist()))
+
+    @staticmethod
+    @abc.abstractmethod
+    def _decode(row: Mapping[str, Any]) -> T:
+        """The item one row holds, as `ArtifactWriter._encode` wrote it."""
 
 
 # The columns naming a prefix, first in every artifact holding one row per prefix.

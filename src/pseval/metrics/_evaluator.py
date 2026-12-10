@@ -2,12 +2,12 @@ import dataclasses
 from collections.abc import Collection, Sequence
 from typing import Self
 
-import numpy as np
 import torch
 
 from pseval._task import task as task_lib
 from pseval.metrics import _base as metrics_base
 from pseval.metrics import _pairing as pairing_lib
+from pseval.metrics import _score as score_lib
 from pseval.metrics._families import activity, conformance, joint, remaining_time, suffix_length
 
 # Every family, in scores file column order.
@@ -43,7 +43,7 @@ def metric_names(
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Evaluator:
-    """Computes every metric for batches of pairings, from the state a task fitted on train.
+    """Scores batches of pairings on every metric, from the state a task fitted on train.
 
     Attributes:
         families: The metrics of each family, in column order.
@@ -52,37 +52,38 @@ class Evaluator:
     families: tuple[metrics_base.FamilyMetrics, ...]
 
     @classmethod
-    def of(cls, task: task_lib.Task) -> Self:
+    def of(cls, task: task_lib.Task, device: torch.device) -> Self:
         """Build the evaluator of a task.
 
         Args:
             task: The task whose fitted state the metrics read.
+            device: The device the signature kernels are solved on.
 
         Returns:
             Evaluator: Every family's metrics.
         """
-        return cls(families=tuple(family_metrics.of(task) for family_metrics in FAMILIES))
+        return cls(
+            families=tuple(
+                family_metrics.of(task=task, device=device) for family_metrics in FAMILIES
+            )
+        )
 
-    def compute(
-        self, pairings: Sequence[pairing_lib.Pairing], *, device: torch.device
-    ) -> dict[str, np.ndarray]:
-        """Compute every metric for a batch of pairings.
+    def score(self, pairings: Sequence[pairing_lib.Pairing]) -> list[score_lib.Score]:
+        """Score a batch of pairings on every metric.
 
         Args:
             pairings: The pairings to score, at least one.
-            device: The device the signature kernels are solved on.
 
         Returns:
-            dict[str, np.ndarray]: `[B]` float64 value of each metric on each pairing, by metric
-            name, in `metric_names()` order.
+            list[score_lib.Score]: The score of each pairing, in input order.
         """
-        columns: dict[str, np.ndarray] = {}
+        values: list[dict[str, float]] = [{} for _ in pairings]
         for family_metrics in self.families:
-            family_columns = family_metrics.compute(pairings=pairings, device=device)
-            names = [metric.name for metric in family_metrics.metrics]
-            if list(family_columns) != names:
-                raise RuntimeError(
-                    f'{type(family_metrics).__name__} computes {list(family_columns)}'
-                )
-            columns |= family_columns
-        return columns
+            for pairing_values, family_values in zip(
+                values, family_metrics.values(pairings), strict=True
+            ):
+                pairing_values |= family_values
+        return [
+            score_lib.Score(prefix_ref=pairing.prefix_ref, values=pairing_values)
+            for pairing, pairing_values in zip(pairings, values, strict=True)
+        ]
