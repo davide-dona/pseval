@@ -6,14 +6,13 @@ import torch
 
 from pseval._task import task as task_lib
 from pseval.metrics import _base as metrics_base
-from pseval.metrics import _pairing as pairing_lib
-from pseval.metrics._families import kernel_view
-from pseval.metrics._signature import gram
+from pseval.metrics import _pair as pair_lib
+from pseval.metrics import _scoring_rules as scoring_rules
 from pseval.metrics._signature import kernel as kernel_lib
 
 
 @dataclasses.dataclass(frozen=True)
-class JointMetrics(metrics_base.FamilyMetrics[gram.Kernels]):
+class JointMetrics(metrics_base.FamilyMetrics):
     """Scores the activities and times of the samples together, under the signature kernel.
 
     Attributes:
@@ -21,12 +20,7 @@ class JointMetrics(metrics_base.FamilyMetrics[gram.Kernels]):
         device: The device the kernels are solved on.
     """
 
-    family = metrics_base.Family.JOINT
-    metrics = (
-        metrics_base.Metric(
-            name='signature_kernel_score', proper=True, compute=kernel_view.kernel_score
-        ),
-    )
+    metrics = (metrics_base.Metric(name='signature_kernel_score', proper=True),)
 
     kernel: kernel_lib.JointKernel
     device: torch.device
@@ -40,5 +34,8 @@ class JointMetrics(metrics_base.FamilyMetrics[gram.Kernels]):
             device=device,
         )
 
-    def views(self, pairings: Sequence[pairing_lib.Pairing]) -> list[gram.Kernels]:
-        return self.kernel.kernels(pairings=pairings, device=self.device)
+    def values(self, pairs: Sequence[pair_lib.ForecastPair]) -> list[tuple[float, ...]]:
+        return [
+            (scoring_rules.kernel_score(kernels.between_samples, kernels.to_observed),)
+            for kernels in self.kernel.kernels(pairs=pairs, device=self.device)
+        ]

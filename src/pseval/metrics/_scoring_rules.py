@@ -58,6 +58,26 @@ def pit_noise(prefix_ref: log_lib.PrefixRef) -> float:
     return float(np.random.default_rng(seed).random())
 
 
+def scalar_scores(
+    samples: np.ndarray, observed: float, prefix_ref: log_lib.PrefixRef
+) -> tuple[float, float, float]:
+    """Return the fair CRPS, its spread term, and the randomized PIT of one prefix's scalar samples.
+
+    Args:
+        samples: `[K]` at least two samples.
+        observed: The observation, in the units of the samples.
+        prefix_ref: The prefix the samples continue, which seeds the PIT's tie-breaking noise.
+
+    Returns:
+        tuple[float, float, float]: `crps`, `crps_spread`, and `randomized_pit`, in that order.
+    """
+    return (
+        crps(samples=samples, observed=observed),
+        crps_spread(samples),
+        randomized_pit(samples=samples, observed=observed, noise=pit_noise(prefix_ref)),
+    )
+
+
 def kernel_score(between_samples: np.ndarray, to_observed: np.ndarray) -> float:
     """Return the fair kernel score, `1/2 mean_{i!=j} k(x_i, x_j) - mean_i k(x_i, y) + 1/2`.
 

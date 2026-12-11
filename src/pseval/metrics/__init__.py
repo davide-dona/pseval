@@ -1,4 +1,4 @@
 from pseval.metrics._base import Family
-from pseval.metrics._evaluator import metric_names
+from pseval.metrics._registry import metric_names
 
 __all__ = ['Family', 'metric_names']

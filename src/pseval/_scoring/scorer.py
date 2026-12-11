@@ -8,24 +8,39 @@ from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval._task import task as task_lib
-from pseval.metrics import _evaluator as evaluator_lib
-from pseval.metrics import _pairing as pairing_lib
-from pseval.metrics import _score as score_lib
+from pseval.metrics import _base as metrics_base
+from pseval.metrics import _pair as pair_lib
+from pseval.metrics import _registry as registry
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class Score:
+    """Every metric of a model's samples for one prefix.
+
+    Attributes:
+        prefix_ref: The prefix the scored samples continue.
+        values: The value of each metric, by metric name, in `pseval.metrics.metric_names()`
+            order.
+    """
+
+    prefix_ref: log_lib.PrefixRef
+    values: dict[str, float]
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Scorer:
-    """Scores forecasts for prefixes of one split against their observed suffixes.
+    """Scores forecasts for prefixes of one split on every metric.
 
-    It holds everything scoring reads, so a worker process receives it once.
+    It holds everything scoring reads and scores in its caller's process.
 
     Attributes:
-        evaluator: Computes every metric from the task's fitted state.
-        cases: The cases of the split, by case id, without their case and event attributes.
+        families: The metrics of each family, built from the task's fitted state, in column order.
+        traces: The activities and inter-event minutes of each case of the split, by case id,
+            as the suffix of its empty prefix.
     """
 
-    evaluator: evaluator_lib.Evaluator
-    cases: Mapping[case_lib.CaseId, case_lib.Case]
+    families: tuple[metrics_base.FamilyMetrics, ...]
+    traces: Mapping[case_lib.CaseId, case_lib.Suffix]
 
     @classmethod
     def of(cls, task: task_lib.Task, log: log_lib.Log, device: torch.device) -> Self:
@@ -40,11 +55,11 @@ class Scorer:
             Scorer: The scorer of prefixes of `log`.
         """
         return cls(
-            evaluator=evaluator_lib.Evaluator.of(task=task, device=device),
-            cases={case.case_id: _without_attributes(case) for case in log.cases},
+            families=registry.build_families(task=task, device=device),
+            traces={case.case_id: case.suffix(0) for case in log.cases},
         )
 
-    def score(self, forecasts: Sequence[forecast_lib.Forecast]) -> list[score_lib.Score]:
+    def score(self, forecasts: Sequence[forecast_lib.Forecast]) -> list[Score]:
         """Score a batch of forecasts against the observed suffixes of their prefixes.
 
         The forecasts must have passed the checks of `_model.sampling.forecast_batches` when they
@@ -54,24 +69,28 @@ class Scorer:
             forecasts: The forecasts to score, at least one, for prefixes of the scorer's split.
 
         Returns:
-            list[score_lib.Score]: The score of each forecast, in input order.
+            list[Score]: The score of each forecast, in input order.
         """
-        return self.evaluator.score(
-            [
-                pairing_lib.Pairing(case=self.cases[forecast.prefix_ref.case_id], forecast=forecast)
-                for forecast in forecasts
-            ]
+        pairs = [self._pair(forecast) for forecast in forecasts]
+        values: list[dict[str, float]] = [{} for _ in pairs]
+        for family in self.families:
+            names = [metric.name for metric in family.metrics]
+            for pair_values, family_values in zip(values, family.values(pairs), strict=True):
+                pair_values.update(zip(names, map(float, family_values), strict=True))
+        return [
+            Score(prefix_ref=forecast.prefix_ref, values=pair_values)
+            for forecast, pair_values in zip(forecasts, values, strict=True)
+        ]
+
+    def _pair(self, forecast: forecast_lib.Forecast) -> pair_lib.ForecastPair:
+        """Pair a forecast with the prefix and the observed suffix of its case."""
+        trace = self.traces[forecast.prefix_ref.case_id]
+        length = forecast.prefix_ref.length
+        return pair_lib.ForecastPair(
+            forecast=forecast,
+            prefix=trace.activities[:length],
+            observed=case_lib.Suffix(
+                activities=trace.activities[length:],
+                inter_event_minutes=trace.inter_event_minutes[length:],
+            ),
         )
-
-
-def _without_attributes(case: case_lib.Case) -> case_lib.Case:
-    """The case without its case and event attributes, which no metric reads, so each worker
-    receives a light copy."""
-    return case_lib.Case(
-        case_id=case.case_id,
-        timestamps=case.timestamps,
-        activities=case.activities,
-        resources=case.resources,
-        attributes={},
-        event_attributes={},
-    )

@@ -6,16 +6,16 @@ import pyarrow as pa
 
 from pseval import _artifact as artifact
 from pseval import _provenance as provenance_lib
-from pseval.metrics import _evaluator as evaluator_lib
-from pseval.metrics import _score as score_lib
+from pseval._scoring import scorer as scorer_lib
+from pseval.metrics import _registry as registry
 
 # The scores file: one row per scored prefix, every metric a column.
 SCHEMA = pa.schema(
-    [*artifact.PREFIX_FIELDS, *((name, pa.float64()) for name in evaluator_lib.metric_names())]
+    [*artifact.PREFIX_FIELDS, *((name, pa.float64()) for name in registry.metric_names())]
 )
 
 
-class ScoresWriter(artifact.ArtifactWriter[score_lib.Score]):
+class ScoresWriter(artifact.ArtifactWriter[scorer_lib.Score]):
     """A scores file, open for writing, one block of scores per batch, its provenance naming the
     model, the task, and the generations file that were scored."""
 
@@ -28,11 +28,11 @@ class ScoresWriter(artifact.ArtifactWriter[score_lib.Score]):
         super().__init__(path=path, provenance=provenance, schema=SCHEMA)
 
     @staticmethod
-    def _encode(item: score_lib.Score) -> dict[str, Any]:
+    def _encode(item: scorer_lib.Score) -> dict[str, Any]:
         return artifact.prefix_fields(item.prefix_ref) | item.values
 
 
-class ScoresReader(artifact.ArtifactReader[score_lib.Score]):
+class ScoresReader(artifact.ArtifactReader[scorer_lib.Score]):
     """A scores file, open for reading one block of scores at a time.
 
     Use it as a context manager. `read_block` decodes one block, so a large file never sits in
@@ -50,8 +50,8 @@ class ScoresReader(artifact.ArtifactReader[score_lib.Score]):
         super().__init__(path=pathlib.Path(path), schema=SCHEMA)
 
     @staticmethod
-    def _decode(row: Mapping[str, Any]) -> score_lib.Score:
-        return score_lib.Score(
+    def _decode(row: Mapping[str, Any]) -> scorer_lib.Score:
+        return scorer_lib.Score(
             prefix_ref=artifact.prefix_ref_of(row),
-            values={name: row[name] for name in evaluator_lib.metric_names()},
+            values={name: row[name] for name in registry.metric_names()},
         )

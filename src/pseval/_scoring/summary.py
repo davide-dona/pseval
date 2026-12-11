@@ -4,8 +4,8 @@ from typing import Self
 
 import numpy as np
 
-from pseval.metrics import _evaluator as evaluator_lib
-from pseval.metrics import _score as score_lib
+from pseval._scoring import scorer as scorer_lib
+from pseval.metrics import _registry as registry
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -22,7 +22,7 @@ class Summary:
     overall: dict[str, float]
 
     @classmethod
-    def of(cls, scores: Iterable[score_lib.Score]) -> Self:
+    def of(cls, scores: Iterable[scorer_lib.Score]) -> Self:
         """Summarize the scores of a set of prefixes, each weighing the same.
 
         Args:
@@ -31,7 +31,7 @@ class Summary:
         Returns:
             Summary: The mean of every metric.
         """
-        names = evaluator_lib.metric_names()
+        names = registry.metric_names()
         # [N, M] Each prefix's value of each metric.
         values = np.array([[score.values[name] for name in names] for score in scores])
         return cls(

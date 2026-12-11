@@ -7,7 +7,7 @@ import torch
 
 from pseval._log import case as case_lib
 from pseval._task.fitted import vocabulary as vocabulary_lib
-from pseval.metrics import _pairing as pairing_lib
+from pseval.metrics import _pair as pair_lib
 from pseval.metrics._signature import embedding as embedding_lib
 from pseval.metrics._signature import gram
 
@@ -27,18 +27,18 @@ class SignatureKernel(abc.ABC):
     vocabulary: vocabulary_lib.Vocabulary
 
     def kernels(
-        self, pairings: Sequence[pairing_lib.Pairing], *, device: torch.device
+        self, pairs: Sequence[pair_lib.ForecastPair], *, device: torch.device
     ) -> list[gram.Kernels]:
-        """Return the kernels of each pairing, solved in one batch.
+        """Return the kernels of each forecast pair, solved in one batch.
 
         Each distinct suffix of the batch is embedded once.
 
         Args:
-            pairings: The pairings to compare.
+            pairs: The forecast pairs to compare.
             device: The device the kernels are solved on.
 
         Returns:
-            list[gram.Kernels]: The kernels of each pairing, in input order.
+            list[gram.Kernels]: The kernels of each pair, in input order.
         """
         positions: dict[Hashable, int] = {}
         paths: list[np.ndarray] = []
@@ -51,16 +51,14 @@ class SignatureKernel(abc.ABC):
                 paths.append(self._path(suffix))
             return positions[key]
 
-        path_pairings = [
-            gram.PathPairing(
-                samples=np.fromiter(
-                    map(position, pairing.forecast), np.int64, len(pairing.forecast)
-                ),
-                observed=position(pairing.observed),
+        indices = [
+            gram.PathIndices(
+                samples=np.fromiter(map(position, pair.forecast), np.int64, len(pair.forecast)),
+                observed=position(pair.observed),
             )
-            for pairing in pairings
+            for pair in pairs
         ]
-        return gram.kernels(paths=paths, pairings=path_pairings, device=device)
+        return gram.kernels(paths=paths, indices=indices, device=device)
 
     @abc.abstractmethod
     def _key(self, suffix: case_lib.Suffix) -> Hashable:

@@ -1,13 +1,12 @@
 import abc
-import dataclasses
 import enum
-from collections.abc import Callable, Sequence
-from typing import Any, ClassVar, Self
+from collections.abc import Sequence
+from typing import ClassVar, NamedTuple, Self
 
 import torch
 
 from pseval._task import task as task_lib
-from pseval.metrics import _pairing as pairing_lib
+from pseval.metrics import _pair as pair_lib
 
 
 class Family(enum.StrEnum):
@@ -25,35 +24,27 @@ class Family(enum.StrEnum):
     """Whether the completed case satisfies the Declare model mined on train."""
 
 
-@dataclasses.dataclass(frozen=True)
-class Metric[V]:
-    """One metric, computed for one prefix from the view its family builds of the prefix.
+class Metric(NamedTuple):
+    """One metric of a family.
 
     Attributes:
         name: The metric's name, its column in the scores file.
         proper: Whether the metric is a fair proper scoring rule, lower is better, that models are
             ranked on. Every other metric is a diagnostic and never ranks.
-        compute: The metric's value for one prefix, from that prefix's view.
     """
 
     name: str
     proper: bool
-    compute: Callable[[V], float]
 
 
-class FamilyMetrics[V](abc.ABC):
-    """Computes the metrics of one family for a batch of pairings.
-
-    The family builds one view per pairing for the whole batch at once, such as the signature
-    kernels or the Declare checks, and each metric then reads only its pairing's view.
+class FamilyMetrics(abc.ABC):
+    """Computes the metrics of one family for a batch of forecast pairs at once.
 
     Attributes:
-        family: The family the metrics are grouped in.
         metrics: The family's metrics, in scores file column order.
     """
 
-    family: ClassVar[Family]
-    metrics: ClassVar[tuple[Metric[Any], ...]]
+    metrics: ClassVar[tuple[Metric, ...]]
 
     @classmethod
     def of(cls, task: task_lib.Task, device: torch.device) -> Self:
@@ -70,27 +61,13 @@ class FamilyMetrics[V](abc.ABC):
         return cls()
 
     @abc.abstractmethod
-    def views(self, pairings: Sequence[pairing_lib.Pairing]) -> list[V]:
-        """Build the view every metric of the family reads, for each pairing of a batch.
+    def values(self, pairs: Sequence[pair_lib.ForecastPair]) -> list[tuple[float, ...]]:
+        """Compute the family's metrics for a batch of forecast pairs.
 
         Args:
-            pairings: The pairings to score, at least one.
+            pairs: The forecast pairs to score, at least one.
 
         Returns:
-            list[V]: The view of each pairing, in input order.
+            list[tuple[float, ...]]: The value of each metric on each pair, in the order of
+            `metrics`, in input order.
         """
-
-    def values(self, pairings: Sequence[pairing_lib.Pairing]) -> list[dict[str, float]]:
-        """Compute the family's metrics for a batch of pairings.
-
-        Args:
-            pairings: The pairings to score, at least one.
-
-        Returns:
-            list[dict[str, float]]: The value of each metric on each pairing, by metric name in
-            the order of `metrics`, in input order.
-        """
-        return [
-            {metric.name: float(metric.compute(view)) for metric in self.metrics}
-            for view in self.views(pairings)
-        ]
