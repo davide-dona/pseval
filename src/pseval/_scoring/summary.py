@@ -4,8 +4,8 @@ from typing import Self
 
 import numpy as np
 
+from pseval._metrics import metrics as metrics_lib
 from pseval._scoring import scorer as scorer_lib
-from pseval.metrics import _registry as registry
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
@@ -14,8 +14,7 @@ class Summary:
 
     Attributes:
         prefixes: How many prefixes were summarized.
-        overall: The mean of each metric, by metric name, in `pseval.metrics.metric_names()`
-            order.
+        overall: The mean of each metric, by metric name.
     """
 
     prefixes: int
@@ -31,7 +30,7 @@ class Summary:
         Returns:
             Summary: The mean of every metric.
         """
-        names = registry.metric_names()
+        names = metrics_lib.NAMES
         # [N, M] Each prefix's value of each metric.
         values = np.array([[score.values[name] for name in names] for score in scores])
         return cls(

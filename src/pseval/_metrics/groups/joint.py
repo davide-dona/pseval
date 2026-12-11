@@ -1,0 +1,40 @@
+from collections.abc import Sequence
+
+import torch
+
+from pseval._metrics import scored_prefix as scored_prefix_lib
+from pseval._metrics import scoring_rules
+from pseval._metrics.signature import kernel as kernel_lib
+from pseval._task.fitted import vocabulary as vocabulary_lib
+
+# The metrics of the joint group, in column order.
+NAMES = ('joint/kernel_score',)
+
+
+def values(
+    scored_prefixes: Sequence[scored_prefix_lib.ScoredPrefix],
+    *,
+    vocabulary: vocabulary_lib.Vocabulary,
+    time_scale: float,
+    device: torch.device,
+) -> list[dict[str, float]]:
+    """Return the fair signature kernel score of each prefix's samples, over activities and times.
+
+    Args:
+        scored_prefixes: The scored prefixes, at least one.
+        vocabulary: The task's vocabulary, one signature path axis per entry.
+        time_scale: Factor on each `log1p` of an inter-event time in minutes in the joint path.
+        device: The device the kernels are solved on.
+
+    Returns:
+        list[dict[str, float]]: The value of each of `NAMES` on each prefix, in input order.
+    """
+    return [
+        dict(zip(NAMES, (scoring_rules.kernel_score(kernels),), strict=True))
+        for kernels in kernel_lib.joint_kernels(
+            scored_prefixes=scored_prefixes,
+            vocabulary=vocabulary,
+            time_scale=time_scale,
+            device=device,
+        )
+    ]

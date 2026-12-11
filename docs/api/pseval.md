@@ -41,9 +41,11 @@ Task.build(recipe: Recipe, *, log_path: str | Path, directory: str | Path) -> Ta
 | `recipe` | `Recipe` | The recipe the task was built from. |
 | `vocabulary` | `Vocabulary` | The train activities and `UNK`. |
 | `max_suffix_length` | `int` | The most events a sample may hold: the longest suffix of a train case. |
+| `validation_conformance` | `float` | The share of scored validation prefixes whose case fully conforms to the Declare model mined on train. See [Conformance](../concepts/metrics/conformance.md#the-observed-reference). |
+| `test_conformance` | `float` | The same share over the scored test prefixes. |
 | `digest` | `str` | A hash of every file of the task. Results are comparable only on equal digests. |
 
-The test split has no property: a model sees test prefixes only through `generate`.
+The test split has no property: a model sees test prefixes only through `generate`. `test_conformance` is one number over the whole split, never a case.
 
 ### `Recipe`
 
@@ -192,27 +194,23 @@ A frozen dataclass: a model's samples for one prefix. See
 Forecast(
     prefix_ref: PrefixRef,
     suffixes: Sequence[PredictedSuffix],
-    truncated: Sequence[bool] | np.ndarray | None = None,
 )
 Forecast.from_padded(
     prefix_ref: PrefixRef,
     activities: np.ndarray,
     inter_event_minutes: np.ndarray,
     lengths: np.ndarray,
-    truncated: np.ndarray | None = None,
 ) -> Forecast
 ```
 
 The constructor takes separately built samples. `from_padded` takes `[K, L]` padded activity
 names and minutes and `[K]` lengths, and raises `ValueError` if the shapes disagree or a length
-lies outside `[0, L]`. In both, `truncated` holds one flag per sample the model closed at the
-length cap without ending it, and `None` means no sample was.
+lies outside `[0, L]`.
 
 | Member | Type | Holds |
 | --- | --- | --- |
 | `prefix_ref` | `PrefixRef` | The prefix the samples continue. |
 | `suffixes` | `tuple[PredictedSuffix, ...]` | The `K` samples, in order. |
-| `truncated` | `np.ndarray` | `[K]` bool: whether each sample was closed at the length cap. |
 | `lengths` | `np.ndarray` | `[K]` int64: how many events each sample holds. |
 
 `len(forecast)` is the number of samples, `forecast[k]` returns sample `k`, and iterating a
@@ -233,6 +231,7 @@ validate(
     *,
     num_samples: int = 32,
     batch_size: int = 256,
+    score_batch_size: int = 256,
     device: str | torch.device = 'cuda',
 ) -> Summary
 ```
@@ -240,8 +239,8 @@ validate(
 Scores `model` on every scored validation prefix and returns each metric's mean. Raises
 `ValueError` if `num_samples` is below 2, or the model returns a forecast for another prefix,
 with another sample count, with a sample longer than `task.max_suffix_length`, or with a sample
-whose times are not one finite, non-negative time per activity. See
-[Select on validation](../usage/select-on-validation.md).
+whose times are not one finite, non-negative time per activity, or if `score_batch_size` is
+below 1. See [Select on validation](../usage/select-on-validation.md).
 
 ### `generate`
 
@@ -270,15 +269,17 @@ score(
     task: Task,
     path: str | Path,
     *,
+    score_batch_size: int = 256,
     workers: int | None = None,
     device: str | torch.device = 'cuda',
 ) -> Path
 ```
 
 Scores the generations file against the observed test suffixes and writes the scores file to
-`path`, which it returns. `workers` is the number of scoring processes, one per CPU up to 8 when
-`None`. Raises `ValueError` if the generations come from another task, leaving any earlier file at
-`path` as it was. See [Configure runs](../usage/configure-runs.md).
+`path`, which it returns. `score_batch_size` is the number of forecasts per signature kernel
+solve, and `workers` the number of scoring processes, one per CPU up to 8 when `None`. Raises
+`ValueError` if the generations come from another task or `score_batch_size` is below 1, leaving
+any earlier file at `path` as it was. See [Configure runs](../usage/configure-runs.md).
 
 ### `Score`
 
@@ -288,7 +289,7 @@ samples. See [Scoring](../concepts/scoring.md#one-score-per-prefix).
 | Field | Type | Holds |
 | --- | --- | --- |
 | `prefix_ref` | `PrefixRef` | The prefix the scored samples continue. |
-| `values` | `dict[str, float]` | The value of each metric, by metric name, in the order of `pseval.metrics.metric_names()`. |
+| `values` | `dict[str, float]` | The value of each metric, by its `group/metric` name (see [Metrics](../concepts/metrics/index.md#every-metric)). |
 
 ### `Summary`
 
@@ -304,14 +305,14 @@ Summary.of(scores: Iterable[Score]) -> Summary
 | Field | Type | Holds |
 | --- | --- | --- |
 | `prefixes` | `int` | How many prefixes were summarized. |
-| `overall` | `dict[str, float]` | The mean of each metric, by metric name, in the order of `pseval.metrics.metric_names()`. |
+| `overall` | `dict[str, float]` | The mean of each metric, by its `group/metric` name. |
 
 ## Results
 
 ### `GenerationsReader`
 
-A generations file, open for reading one block of forecasts at a time. Use it as a context
-manager. See [Save and load results](../usage/save-and-load-results.md#the-generations-file).
+A generations file, open for reading in batches of forecasts. Use it as a context manager. See
+[Save and load results](../usage/save-and-load-results.md#the-generations-file).
 
 ```python
 GenerationsReader(path: str | Path)
@@ -323,14 +324,13 @@ Raises `ValueError` if the file is not a generations file or holds no pseval pro
 | --- | --- | --- |
 | `provenance` | `Provenance` | Where the file comes from. |
 | `num_prefixes` | `int` | How many prefixes the file answers. |
-| `num_blocks` | `int` | How many blocks the file holds. |
-| `read_block(index)` | `list[Forecast]` | The forecasts of block `index`, in file order. |
+| `batches(batch_size)` | `Iterator[list[Forecast]]` | The forecasts of the file, in file order, at most `batch_size` per list. |
 | `read()` | `list[Forecast]` | Every forecast of the file, in file order. |
 
 ### `ScoresReader`
 
-A scores file, open for reading one block of scores at a time, like a `GenerationsReader`. Use it
-as a context manager. See [Save and load results](../usage/save-and-load-results.md#the-scores-file).
+A scores file, open for reading in batches of scores, like a `GenerationsReader`. Use it as a
+context manager. See [Save and load results](../usage/save-and-load-results.md#the-scores-file).
 
 ```python
 ScoresReader(path: str | Path)
@@ -342,8 +342,7 @@ Raises `ValueError` if the file is not a scores file or holds no pseval provenan
 | --- | --- | --- |
 | `provenance` | `Provenance` | Where the scores come from. |
 | `num_prefixes` | `int` | How many prefixes the file scores. |
-| `num_blocks` | `int` | How many blocks the file holds, those of its generations file. |
-| `read_block(index)` | `list[Score]` | The scores of block `index`, in file order. |
+| `batches(batch_size)` | `Iterator[list[Score]]` | The scores of the file, in file order, at most `batch_size` per list. |
 | `read()` | `list[Score]` | Every score of the file, in file order. |
 
 ### `Provenance`

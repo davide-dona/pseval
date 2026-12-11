@@ -36,6 +36,6 @@ for path in ['scores.parquet', 'unconditional_scores.parquet', 'backoff_matching
         print(
             reader.provenance.model,
             reader.provenance.task[:12],
-            pseval.Summary.of(reader.read()).overall['signature_kernel_score'],
+            pseval.Summary.of(reader.read()).overall['joint/kernel_score'],
         )
 ```

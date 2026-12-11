@@ -6,18 +6,16 @@ import pyarrow as pa
 
 from pseval import _artifact as artifact
 from pseval import _provenance as provenance_lib
+from pseval._metrics import metrics as metrics_lib
 from pseval._scoring import scorer as scorer_lib
-from pseval.metrics import _registry as registry
 
 # The scores file: one row per scored prefix, every metric a column.
-SCHEMA = pa.schema(
-    [*artifact.PREFIX_FIELDS, *((name, pa.float64()) for name in registry.metric_names())]
-)
+SCHEMA = pa.schema([*artifact.PREFIX_FIELDS, *((name, pa.float64()) for name in metrics_lib.NAMES)])
 
 
 class ScoresWriter(artifact.ArtifactWriter[scorer_lib.Score]):
-    """A scores file, open for writing, one block of scores per batch, its provenance naming the
-    model, the task, and the generations file that were scored."""
+    """A scores file, open for appending scores, its provenance naming the model, the task, and
+    the generations file that were scored."""
 
     def __init__(self, path: pathlib.Path, provenance: provenance_lib.Provenance) -> None:
         """
@@ -33,10 +31,10 @@ class ScoresWriter(artifact.ArtifactWriter[scorer_lib.Score]):
 
 
 class ScoresReader(artifact.ArtifactReader[scorer_lib.Score]):
-    """A scores file, open for reading one block of scores at a time.
+    """A scores file, open for reading.
 
-    Use it as a context manager. `read_block` decodes one block, so a large file never sits in
-    memory whole.
+    Use it as a context manager. `batches` decodes the file a batch of scores at a time, so a large
+    file never sits in memory whole.
     """
 
     def __init__(self, path: str | pathlib.Path) -> None:
@@ -53,5 +51,5 @@ class ScoresReader(artifact.ArtifactReader[scorer_lib.Score]):
     def _decode(row: Mapping[str, Any]) -> scorer_lib.Score:
         return scorer_lib.Score(
             prefix_ref=artifact.prefix_ref_of(row),
-            values={name: row[name] for name in registry.metric_names()},
+            values={name: row[name] for name in metrics_lib.NAMES},
         )

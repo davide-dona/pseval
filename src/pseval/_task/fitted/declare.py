@@ -4,6 +4,7 @@ import pathlib
 from typing import ClassVar, Self
 
 import declarray
+import numpy as np
 
 from pseval._log import log as log_lib
 from pseval._task import recipe as recipe_lib
@@ -67,3 +68,20 @@ class DeclareModel:
     def checker(self) -> declarray.Checker:
         """A checker of activity name traces against the model, built on first use."""
         return declarray.Checker(self.model)
+
+    def conformance_rate(self, log: log_lib.Log) -> float:
+        """The share of a log's scored prefixes whose case satisfies the model.
+
+        A case counts once per scored prefix, so the rate is weighted as a mean over scored
+        prefixes is.
+
+        Args:
+            log: A log with at least one scored prefix.
+
+        Returns:
+            float: The rate, in [0, 1].
+        """
+        scored = [case for case in log.cases if log.scored_prefix_lengths[case.case_id]]
+        full = self.checker.check([case.activities for case in scored]).full
+        weights = [len(log.scored_prefix_lengths[case.case_id]) for case in scored]
+        return float(np.average(np.asarray(full, dtype=bool), weights=weights))

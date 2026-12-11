@@ -7,6 +7,7 @@ run time, memory, and the noise of the reported numbers.
 | --- | --- | --- |
 | `num_samples` | `validate`, `generate` | 32 for `validate`, 100 for `generate` |
 | `batch_size` | `validate`, `generate` | 256 |
+| `score_batch_size` | `validate`, `score` | 256 |
 | `workers` | `score` | One per CPU, at most 8 |
 | `device` | `validate`, `score` | `'cuda'` |
 
@@ -22,11 +23,19 @@ do not shift it (see
 `batch_size` is how many prefixes pseval passes to one `sample` call. Raise it to keep a GPU model
 busy, and lower it if one batch of samples does not fit in the model's memory.
 
+## Score batch size
+
+`score_batch_size` is how many forecasts pseval scores in one signature kernel solve. It is
+independent of `batch_size`: a generations file sampled in any batch size is scored in batches of
+`score_batch_size`. Larger batches solve more kernels at once, and lower it if scoring runs out of
+memory on its device.
+
 ## Workers
 
-`score` scores the blocks of a generations file in parallel, one process per worker. On a CUDA
-device, each worker opens its own CUDA context and gets an equal share of the GPU's memory, so
-lower `workers` if scoring runs out of GPU memory.
+`score` scores batches of forecasts in parallel, one process per worker. On a CUDA device, each
+worker opens its own CUDA context and gets an equal share of the GPU's memory, so one batch of
+`score_batch_size` forecasts must fit in that share. If scoring runs out of GPU memory, lower
+`score_batch_size` or `workers`.
 
 ## Device
 

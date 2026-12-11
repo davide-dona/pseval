@@ -57,11 +57,11 @@ print(summary.overall)
 
 `pseval.score` scores every forecast against its observed suffix and writes a scores file with
 one score per test prefix. `pseval.Summary.of` averages every metric over those prefixes. Lower is
-better on every proper score, and `signature_kernel_score` is the headline one (see
+better on every proper score, and `joint/kernel_score` is the headline one (see
 [Metrics](../concepts/metrics/index.md)).
 
 ## Next
 
 - [Compare with baselines](compare-with-baselines.md): report the baselines beside your model.
 - [Save and load results](save-and-load-results.md): read the generations and scores files back.
-- [Configure runs](configure-runs.md): sample counts, batch size, workers, and device.
+- [Configure runs](configure-runs.md): sample counts, batch sizes, workers, and device.

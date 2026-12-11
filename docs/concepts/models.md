@@ -59,10 +59,6 @@ Two constructors cover the usual sampler shapes:
 `PredictedSuffix` is another name for `pseval.Suffix`, the type of an observed suffix too: the
 name says the suffix was sampled by a model rather than read from the log.
 
-Both accept `truncated`, one flag per sample, for samples the model closed at the length cap
-without ending them, which the
-[`truncated_sample_rate`](metrics/suffix-length.md#truncated_sample_rate) diagnostic reports.
-
 ## Activities unseen in train
 
 pseval scores against the activities of the train split. Any other activity, observed in test

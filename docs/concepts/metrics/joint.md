@@ -1,9 +1,9 @@
 # Joint
 
-The joint family scores the whole suffix, its activities and their times together. It holds one
-metric, `signature_kernel_score`, the headline metric of pseval.
+The joint group scores the whole suffix, its activities and their times together. It holds one
+metric, `joint/kernel_score`, the headline metric of pseval.
 
-## `signature_kernel_score`
+## `joint/kernel_score`
 
 Given a normalized kernel $k$ on suffixes, the kernel score of a forecast distribution $P$ at
 an observed suffix $y$ is defined as:

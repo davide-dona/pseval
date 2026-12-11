@@ -23,8 +23,8 @@ No need to add retrocompatibility, published tasks will be regenerated from scra
 
 - Two levels only. A name is public when an entry point lists it in `__all__` and `docs/`
   documents it. Write the docstring of a public name for users: it never names an internal
-  module, helper, or constant. The entry points are `pseval`, `pseval.baselines` and
-  `pseval.metrics`; users import from nothing deeper. Add a name or an entry point only for
+  module, helper, or constant. The entry points are `pseval` and `pseval.baselines`;
+  users import from nothing deeper. Add a name or an entry point only for
   something a user does that the existing ones cannot.
 - A leading underscore on a name, module or package marks it internal, and so is everything
   inside an internal namespace: `pseval._log.log.Log` is internal, `pseval.Log` is public.
@@ -65,9 +65,9 @@ Read the most specific guide before changing files in its scope.
 | Reading an original log, filtering, and splitting | [`src/pseval/_preprocessing/AGENTS.md`](src/pseval/_preprocessing/AGENTS.md) |
 | Provenance and file digests | `src/pseval/_provenance.py` |
 | Validation: a model sampled and scored on the validation split, summarized in memory | `src/pseval/_validation.py` |
-| Atomic Parquet artifacts of one row per prefix, written and read one block per batch, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and how one item maps to one row, and passes the schema to both its writer and its reader | `src/pseval/_artifact.py` |
+| Atomic Parquet artifacts of one row per prefix, appended to and read in batches of the caller's choosing, the one JSON format, and the prefix key columns; each store module owns its `SCHEMA` and how one item maps to one row, and passes the schema to both its writer and its reader | `src/pseval/_artifact.py` |
 | Generation and the generations file | [`src/pseval/_generation/AGENTS.md`](src/pseval/_generation/AGENTS.md) |
-| Metrics, the `ForecastPair` they read, the public `Family` and `metric_names`, each family with its fitted state and its metrics, Declare checks, and the signature kernel | [`src/pseval/metrics/AGENTS.md`](src/pseval/metrics/AGENTS.md) |
+| Metrics: their `group/metric` names, `Metrics` and the `ScoredPrefix` it reads, the kernel, scalar and conformance scores, and the signature kernel | [`src/pseval/_metrics/AGENTS.md`](src/pseval/_metrics/AGENTS.md) |
 | Baseline models a model author compares with, `Unconditional` and `BackoffMatching`, and the train suffixes they copy | `src/pseval/baselines/` (`_suffix_pool.py`, `_unconditional.py`, `_backoff_matching.py`) |
 | `Score` and scoring forecasts against their observed suffixes, the scores file and `ScoresReader`, and summaries | [`src/pseval/_scoring/AGENTS.md`](src/pseval/_scoring/AGENTS.md) |
 
@@ -82,4 +82,4 @@ change; the docs explain usage and never restate the contracts of these guides.
 - Each fact has one page that owns it; every other page links there. `concepts/protocol.md` owns
   what is fitted on train, `concepts/tasks.md` the task format, `concepts/scoring.md` how scores
   are averaged and when results compare, and `concepts/metrics/` what each metric measures, one
-  page per `Family`.
+  page per metric group, the part of a name before `/`.

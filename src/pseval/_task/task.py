@@ -51,7 +51,8 @@ class Task:
         """Build a task directory from an original log.
 
         Reads, filters, and splits the log, fits the metadata and the Declare model on the train
-        split alone, and writes them all.
+        split alone, measures the observed conformance of the validation and test splits, and
+        writes them all.
 
         Args:
             recipe: The task's name, how to read its log, and its protocol.
@@ -75,8 +76,8 @@ class Task:
             max_length=pipeline.length_cutoff(protocol=recipe.protocol, cases=cases),
         )
 
-        metadata = metadata_lib.Metadata.fit(splits.train)
         declare_model = declare_lib.DeclareModel.fit(train=splits.train, protocol=recipe.protocol)
+        metadata = metadata_lib.Metadata.fit(splits=splits, declare_model=declare_model)
 
         directory.mkdir(parents=True)
         splits.save(directory)
@@ -132,6 +133,18 @@ class Task:
     def max_suffix_length(self) -> int:
         """The most events a sample may hold: the longest suffix of a train case."""
         return self._metadata.max_suffix_length
+
+    @property
+    def validation_conformance(self) -> float:
+        """The share of scored validation prefixes whose case satisfies the Declare model mined on
+        train: the reference for a model's conformance sample rate on validation."""
+        return self._metadata.validation_conformance
+
+    @property
+    def test_conformance(self) -> float:
+        """The share of scored test prefixes whose case satisfies the Declare model mined on
+        train: the reference for a model's conformance sample rate on test."""
+        return self._metadata.test_conformance
 
     @functools.cached_property
     def train(self) -> log_lib.Log:

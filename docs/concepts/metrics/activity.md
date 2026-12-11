@@ -1,16 +1,16 @@
 # Activity
 
-The activity family scores the order of the suffix's activities and ignores time.
+The activity group scores the order of the suffix's activities and ignores time.
 
-## `activity_kernel_score`
+## `activity/kernel_score`
 
-The kernel score of the [joint family](joint.md#signature_kernel_score), computed with the
+The kernel score of the [joint group](joint.md), computed with the
 [signature kernel](signature-kernel.md) of the activity paths, which drop every wait. Two
 suffixes with the same activities in the same order are equal under this kernel, whatever their
 times. The score is proper, 0 when every sample holds the observed activities, and lower is
 better.
 
-## `activity_kernel_spread`
+## `activity/kernel_spread`
 
 The spread term of the activity kernel score:
 

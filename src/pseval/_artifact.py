@@ -2,7 +2,7 @@ import abc
 import json
 import pathlib
 import types
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, Self
 
 import pyarrow as pa
@@ -36,13 +36,14 @@ def read_json(path: pathlib.Path) -> Any:
 
 
 class ArtifactWriter[T](abc.ABC):
-    """A Parquet artifact of one row per prefix, open for writing one block per batch, its
-    `Provenance` in the schema metadata.
+    """A Parquet artifact of one row per prefix, open for appending rows, its `Provenance` in the
+    schema metadata.
 
-    Used as a context manager. Blocks go to a `.partial` file beside the destination, which
-    replaces the destination only when the block ends without an exception. A failure removes the
-    partial file and leaves any earlier artifact untouched. Each subclass passes the schema and
-    Parquet options of the file format its module owns, and encodes one item as one row.
+    Used as a context manager. Rows go to a `.partial` file beside the destination, which
+    replaces the destination only when the `with` block ends without an exception. A failure
+    removes the partial file and leaves any earlier artifact untouched. Each subclass passes the
+    schema and Parquet options of the file format its module owns, and encodes one item as one
+    row.
     """
 
     def __init__(
@@ -56,7 +57,7 @@ class ArtifactWriter[T](abc.ABC):
         Args:
             path: Destination file, replaced if it exists once writing succeeds.
             provenance: Where the artifact comes from.
-            schema: The columns of every block, without the provenance.
+            schema: The columns of every row, without the provenance.
             parquet_options: Keyword arguments of `pq.ParquetWriter`, such as the compression and
                 column encodings.
         """
@@ -87,10 +88,10 @@ class ArtifactWriter[T](abc.ABC):
             self._partial.unlink(missing_ok=True)
 
     def write(self, items: Sequence[T]) -> None:
-        """Write one batch as one block, one row per item.
+        """Append one row per item.
 
         Args:
-            items: The batch, in file order.
+            items: The items, in file order.
         """
         self._writer.write_table(
             pa.Table.from_pylist(list(map(self._encode, items)), schema=self._schema)
@@ -103,10 +104,10 @@ class ArtifactWriter[T](abc.ABC):
 
 
 class ArtifactReader[T](abc.ABC):
-    """A Parquet artifact written by `ArtifactWriter`, open for reading one block at a time.
+    """A Parquet artifact written by `ArtifactWriter`, open for reading.
 
-    Used as a context manager. `read_block` decodes one block, so a large file never sits in
-    memory whole. Each process that reads the file opens its own reader.
+    Used as a context manager. `batches` decodes the file a batch at a time, so a large file never
+    sits in memory whole.
     """
 
     def __init__(self, path: pathlib.Path, schema: pa.Schema) -> None:
@@ -144,28 +145,29 @@ class ArtifactReader[T](abc.ABC):
         return self._provenance
 
     @property
-    def num_blocks(self) -> int:
-        """How many blocks the file holds, one per batch it was written in."""
-        return self._parquet.num_row_groups
-
-    @property
     def num_prefixes(self) -> int:
         """How many prefixes the file holds, one per row."""
         return self._parquet.metadata.num_rows
 
-    def read_block(self, index: int) -> list[T]:
-        """Decode one block.
+    def batches(self, batch_size: int) -> Iterator[list[T]]:
+        """Decode the file a batch at a time, in file order.
 
         Args:
-            index: The block, in `[0, num_blocks)`.
+            batch_size: The most items per batch, at least one.
 
-        Returns:
-            list[T]: The block's items, in file order.
+        Yields:
+            list[T]: The items of one batch, in file order.
+
+        Raises:
+            ValueError: If `batch_size` is below one.
         """
-        return list(map(self._decode, self._parquet.read_row_group(index).to_pylist()))
+        if batch_size < 1:
+            raise ValueError(f'batch_size must be at least one, got {batch_size}')
+        for batch in self._parquet.iter_batches(batch_size=batch_size):
+            yield list(map(self._decode, batch.to_pylist()))
 
     def read(self) -> list[T]:
-        """Decode every block at once, holding the whole file in memory.
+        """Decode the whole file at once, holding it in memory.
 
         Returns:
             list[T]: Every item of the file, in file order.

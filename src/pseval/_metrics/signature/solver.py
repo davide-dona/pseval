@@ -5,10 +5,10 @@ import pysiglib
 import torch
 
 # Highest polynomial degree pySigLib's solver keeps on each cell of the PDE grid.
-SOLVER_ORDER = 8
+_SOLVER_ORDER = 8
 
 # Upper bound on the grid cells of one solver call, which bounds its device memory.
-CHUNK_CELLS = 1 << 26
+_CHUNK_CELLS = 1 << 26
 
 
 def pair_kernels(
@@ -53,7 +53,7 @@ def pair_kernels(
     # A chunk [start, stop) fits when (stop - start) * rows**2 cells of its longest path fit
     # the budget. `latest[i]` is the earliest start a chunk ending at pair i may have, and it
     # strictly increases since rows only grow along the sorted pairs.
-    capacity = CHUNK_CELLS // sizes[long] ** 2
+    capacity = _CHUNK_CELLS // sizes[long] ** 2
     latest = np.arange(1, len(order) + 1) - np.maximum(capacity, 1)
     values = np.empty(len(order))
     start = 0
@@ -63,7 +63,7 @@ def pair_kernels(
             padded(long[start:stop]),
             padded(short[start:stop]),
             method='polynomial',
-            order=SOLVER_ORDER,
+            order=_SOLVER_ORDER,
         ).cpu()
         start = stop
     unsorted = np.empty(len(order))

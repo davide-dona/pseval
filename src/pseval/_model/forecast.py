@@ -19,25 +19,13 @@ class Forecast:
     Attributes:
         prefix_ref: The prefix the samples continue.
         suffixes: `[K]` the samples, in order.
-        truncated: `[K]` whether the model closed each sample at the length cap without ending
-            it. No sample is truncated when None.
     """
 
     prefix_ref: log_lib.PrefixRef
     suffixes: Sequence[PredictedSuffix]
-    truncated: np.ndarray | None = None
 
     def __post_init__(self) -> None:
-        suffixes = tuple(self.suffixes)
-        truncated = (
-            np.zeros(len(suffixes), dtype=bool)
-            if self.truncated is None
-            else np.asarray(self.truncated, dtype=bool)
-        )
-        if truncated.shape != (len(suffixes),):
-            raise ValueError('A forecast needs one truncation flag per sample')
-        object.__setattr__(self, 'suffixes', suffixes)
-        object.__setattr__(self, 'truncated', truncated)
+        object.__setattr__(self, 'suffixes', tuple(self.suffixes))
 
     @classmethod
     def from_padded(
@@ -46,7 +34,6 @@ class Forecast:
         activities: np.ndarray,
         inter_event_minutes: np.ndarray,
         lengths: np.ndarray,
-        truncated: np.ndarray | None = None,
     ) -> Self:
         """Build a forecast from padded samples, as a batched sampler produces them.
 
@@ -56,7 +43,6 @@ class Forecast:
                 in its first `lengths[k]` entries and padding after them.
             inter_event_minutes: `[K, L]` the minutes before each activity, padded likewise.
             lengths: `[K]` how many events each sample holds, at most `L`.
-            truncated: `[K]` whether each sample was closed at the length cap, None for none.
 
         Returns:
             Forecast: The samples, their padding dropped.
@@ -83,7 +69,6 @@ class Forecast:
                     activities, inter_event_minutes, lengths.tolist(), strict=True
                 )
             ],
-            truncated=truncated,
         )
 
     def __len__(self) -> int:

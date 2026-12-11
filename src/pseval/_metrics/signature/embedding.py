@@ -4,7 +4,7 @@ import numpy as np
 # signature level `m` by `s**m`, so it sets which levels dominate the kernel: at 1/2, swapping two
 # adjacent activities keeps the normalized kernel near 0.95, while unrelated suffixes fall
 # towards 0 as they grow.
-PATH_SCALE = 0.5
+_PATH_SCALE = 0.5
 
 
 def joint_path(
@@ -12,7 +12,7 @@ def joint_path(
 ) -> np.ndarray:
     """Embed a suffix as a path of its times and activity counts.
 
-    The path runs through `PATH_SCALE * [tau, counts]`: `tau` accumulates
+    The path runs through `_PATH_SCALE * [tau, counts]`: `tau` accumulates
     `time_scale * log1p(minutes)` over the inter-event times, and `counts` holds the cumulative
     occurrences of each activity, one axis per vocabulary entry. Each event first advances `tau`,
     then steps its activity count.
@@ -35,12 +35,12 @@ def joint_path(
     points[2 + 2 * np.arange(length), 1 + codes] = 1.0
     # The counts are integers, so every running sum is exact.
     np.cumsum(points[:, 1:], axis=0, out=points[:, 1:])
-    points *= PATH_SCALE
+    points *= _PATH_SCALE
     return points
 
 
 def activity_path(codes: np.ndarray, *, alphabet: int) -> np.ndarray:
-    """Embed a suffix as a path of its activity counts alone, `PATH_SCALE * counts`.
+    """Embed a suffix as a path of its activity counts alone, `_PATH_SCALE * counts`.
 
     Args:
         codes: `[L]` int64 vocabulary code of each event, in `[0, alphabet)`.
@@ -54,5 +54,5 @@ def activity_path(codes: np.ndarray, *, alphabet: int) -> np.ndarray:
     points = np.zeros((length + 1, alphabet))
     points[1 + np.arange(length), codes] = 1.0
     np.cumsum(points, axis=0, out=points)
-    points *= PATH_SCALE
+    points *= _PATH_SCALE
     return points

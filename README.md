@@ -84,7 +84,7 @@ file, which `pseval.ScoresReader` reads back as one `pseval.Score` per prefix, i
 name. `pseval.Summary.of` averages every metric over the scored prefixes, and the file is a plain
 Parquet table, one row per prefix, for any other breakdown.
 
-Lower is better on every proper score, and `signature_kernel_score` is the headline one (see
+Lower is better on every proper score, and `joint/kernel_score` is the headline one (see
 [Metrics](docs/concepts/metrics/index.md)). The models in `pseval.baselines` are evaluated exactly like
 yours, so you can report them beside it.
 
@@ -111,6 +111,7 @@ You can build a task in the same format from your own log (see
   [compare with baselines](docs/usage/compare-with-baselines.md),
   [build a custom task](docs/usage/build-a-custom-task.md),
   [save and load results](docs/usage/save-and-load-results.md),
+  [check calibration](docs/usage/check-calibration.md),
   [configure runs](docs/usage/configure-runs.md).
 - [API reference](docs/api/index.md): every public class and function, with its arguments and
   return type.

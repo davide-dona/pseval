@@ -1,9 +1,9 @@
 # Suffix length
 
-The suffix length family scores how many events are left in the case. The length of a suffix is
+The suffix length group scores how many events are left in the case. The length of a suffix is
 its number of events, and the observed length is that of the observed suffix.
 
-## `suffix_length_crps`
+## `suffix_length/crps`
 
 The Continuous Ranked Probability Score (CRPS) compares a distribution over numbers with the
 number observed. For a distribution $P$ and an observation $y$ it is defined as:
@@ -25,12 +25,12 @@ The CRPS of a forecast that puts all its probability on one length is the absolu
 the score reads as an error in events that credits a model for spreading its samples where the
 length is uncertain.
 
-## `suffix_length_crps_spread`
+## `suffix_length/crps_spread`
 
 The second term of the CRPS, half the mean distance between two distinct sample lengths, in
 events. It measures how spread the model's lengths are, regardless of the observed length.
 
-## `suffix_length_truth_quantile`
+## `suffix_length/pit`
 
 Where the observed length falls among the sample lengths, as a quantile in $[0, 1]$. It is the
 randomized Probability Integral Transform (PIT):
@@ -42,13 +42,10 @@ $$
 where the uniform $V$ spreads the observation over its ties, since lengths are integers and ties
 are common. If the model's samples come from the distribution of the observed lengths, the
 quantile is uniform on $[0, 1]$ over the prefixes. Quantiles piled near 0 mean the model
-forecasts suffixes longer than observed; near 1, shorter. Its histogram over the scores file
-shows this better than its mean, which is 0.5 for a calibrated model. $V$ is seeded by the
-prefix, so scoring the same file twice gives the same values.
+forecasts suffixes longer than observed; near 1, shorter. $V$ is seeded by the prefix, so scoring
+the same file twice gives the same values.
 
-## `truncated_sample_rate`
-
-The fraction of the prefix's samples that the model closed at the length cap,
-`task.max_suffix_length`, without ending them (see [Models](../models.md#building-a-forecast)).
-A truncated sample is scored with the length it reached, so a high rate means the suffix length
-scores understate how long the model's suffixes would have run.
+Its mean, in a summary, is about 0.5 for a model without bias, above 0.5 when it forecasts too
+short and below when too long. The mean cannot tell a calibrated model from one too narrow or too
+wide, since both average near 0.5: the histogram of the values over a scores file can, see
+[Check calibration](../../usage/check-calibration.md).

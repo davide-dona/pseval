@@ -41,7 +41,7 @@ task = pseval.Task.from_directory('tasks/mylog')
 | --- | --- |
 | `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the task was built from: name, original log, protocol. |
-| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length` (see [Protocol](protocol.md#what-is-fitted-on-train)). |
+| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length` (see [Protocol](protocol.md#what-is-fitted-on-train)). Measured on the evaluation splits: `validation_conformance` and `test_conformance`, the observed reference of the conformance metric (see [Conformance](metrics/conformance.md#the-observed-reference)). |
 | `declare.json` | The Declare model, mined on train (see [Conformance](metrics/conformance.md)). |
 
 Every split stores one row per case, in the order of case start, with the same columns:

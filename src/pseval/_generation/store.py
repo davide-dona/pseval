@@ -9,7 +9,7 @@ from pseval import _provenance as provenance_lib
 from pseval._model import forecast as forecast_lib
 
 # The generations file: one row per test prefix; samples are nested as a list of structs, each
-# holding one suffix's activity names, float64 inter-event minutes, and truncation flag.
+# holding one suffix's activity names and float64 inter-event minutes.
 # Observed suffixes are not stored: scoring reads them from the task.
 SCHEMA = pa.schema(
     [
@@ -29,7 +29,6 @@ SCHEMA = pa.schema(
                                 'inter_event_minutes',
                                 pa.list_(pa.field(name='element', type=pa.float64())),
                             ),
-                            ('truncated', pa.bool_()),
                         ]
                     ),
                 )
@@ -40,8 +39,8 @@ SCHEMA = pa.schema(
 
 
 class GenerationsWriter(artifact.ArtifactWriter[forecast_lib.Forecast]):
-    """A generations file, open for writing, one block of forecasts per batch, its provenance
-    naming the model and the task that produced the generations."""
+    """A generations file, open for appending forecasts, its provenance naming the model and the
+    task that produced the generations."""
 
     # The `pq.ParquetWriter` options of the generations file.
     _PARQUET_OPTIONS = {
@@ -66,21 +65,17 @@ class GenerationsWriter(artifact.ArtifactWriter[forecast_lib.Forecast]):
     @staticmethod
     def _encode(item: forecast_lib.Forecast) -> dict[str, Any]:
         samples = [
-            {
-                'activities': suffix.activities,
-                'inter_event_minutes': suffix.inter_event_minutes,
-                'truncated': truncated,
-            }
-            for suffix, truncated in zip(item, item.truncated.tolist(), strict=True)
+            {'activities': suffix.activities, 'inter_event_minutes': suffix.inter_event_minutes}
+            for suffix in item
         ]
         return artifact.prefix_fields(item.prefix_ref) | {'samples': samples}
 
 
 class GenerationsReader(artifact.ArtifactReader[forecast_lib.Forecast]):
-    """A generations file, open for reading one block of forecasts at a time.
+    """A generations file, open for reading.
 
-    Use it as a context manager. `read_block` decodes one block, so a large file never sits in
-    memory whole. Each process that reads the file opens its own reader.
+    Use it as a context manager. `batches` decodes the file a batch of forecasts at a time, so a
+    large file never sits in memory whole.
     """
 
     def __init__(self, path: str | pathlib.Path) -> None:
@@ -104,5 +99,4 @@ class GenerationsReader(artifact.ArtifactReader[forecast_lib.Forecast]):
                 )
                 for sample in row['samples']
             ],
-            truncated=[sample['truncated'] for sample in row['samples']],
         )
