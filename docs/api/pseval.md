@@ -229,6 +229,8 @@ validate(
     model: SuffixModel,
     task: Task,
     *,
+    max_prefixes: int | None = None,
+    seed: int = 0,
     num_samples: int = 32,
     batch_size: int = 256,
     score_batch_size: int = 256,
@@ -236,8 +238,9 @@ validate(
 ) -> Summary
 ```
 
-Scores `model` on every scored validation prefix and returns each metric's mean. Raises
-`ValueError` if `num_samples` is below 2, or the model returns a forecast for another prefix,
+Scores `model` on the scored validation prefixes and returns each metric's mean: every prefix, or
+`max_prefixes` of them drawn at random from `seed`, the same ones on every call. Raises
+`ValueError` if `max_prefixes` is below 1, if `num_samples` is below 2, or the model returns a forecast for another prefix,
 with another sample count, with a sample longer than `task.max_suffix_length`, or with a sample
 whose times are not one finite, non-negative time per activity, or if `score_batch_size` is
 below 1. See [Select on validation](../usage/select-on-validation.md).

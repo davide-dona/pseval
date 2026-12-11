@@ -18,8 +18,9 @@ never holds, whether observed or sampled, counts as the one unknown activity `UN
 pseval scores a split in one of two ways, and both compute the same metrics.
 
 - **Validation.** `pseval.validate` asks the model for 32 samples per validation prefix by
-  default, scores them in memory, and returns the summary. It writes no file, so you can call it
-  on every candidate model while you select one. Which metric selects the model is your choice.
+  default, on every prefix or a fixed random subset of them, scores them in memory, and returns
+  the summary. It writes no file, so you can call it on every candidate model while you select
+  one. Which metric selects the model is your choice.
 - **Test.** `pseval.generate` asks the model for 100 samples per test prefix by default and writes
   them to a generations file. `pseval.score` then scores that file against the observed test
   suffixes and writes a scores file with one score per test prefix, a row holding its `case_id`,

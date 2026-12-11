@@ -8,7 +8,7 @@ The model boundary: what a model is handed, what it must return, and the checks 
 | --- | --- |
 | `forecast.py` | `PredictedSuffix`, a `Suffix` a model sampled, and `Forecast`, a model's samples for one prefix. |
 | `protocol.py` | `SuffixModel`, the interface a model must implement. |
-| `sampling.py` | `forecast_batches`: samples forecasts for every scored prefix of a log in batches and checks each. |
+| `sampling.py` | `forecast_batches`: samples forecasts for the given prefixes of a log in batches and checks each. |
 
 ## Contracts
 

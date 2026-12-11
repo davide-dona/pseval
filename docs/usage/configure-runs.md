@@ -5,11 +5,21 @@ run time, memory, and the noise of the reported numbers.
 
 | Option | Taken by | Default |
 | --- | --- | --- |
+| `max_prefixes` | `validate` | `None`, every validation prefix |
+| `seed` | `validate` | 0 |
 | `num_samples` | `validate`, `generate` | 32 for `validate`, 100 for `generate` |
 | `batch_size` | `validate`, `generate` | 256 |
 | `score_batch_size` | `validate`, `score` | 256 |
 | `workers` | `score` | One per CPU, at most 8 |
 | `device` | `validate`, `score` | `'cuda'` |
+
+## Validation prefixes
+
+`max_prefixes` caps how many validation prefixes `validate` scores. When the split holds more,
+`validate` draws that many uniformly without replacement, seeded by `seed`, so every call with the
+same `max_prefixes` and `seed` scores the same prefixes and candidate models stay comparable. The
+seed picks the prefixes only: the samples depend on the model's own randomness. A subset makes
+each validation faster and its numbers noisier; pass `None` to score every prefix.
 
 ## Number of samples
 
