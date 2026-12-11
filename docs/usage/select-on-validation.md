@@ -10,8 +10,8 @@ summary = pseval.validate(model, task)
 print(summary.prefixes, summary.overall['joint/kernel_score'])
 ```
 
-`summary.overall` is a dictionary holding each metric's mean over the validation prefixes, by
-metric name, and `summary.prefixes` counts those prefixes.
+`summary.overall` is a dictionary holding each metric's mean over the scored validation
+prefixes, by metric name, and `summary.prefixes` counts those prefixes.
 
 ## Choose a selection metric
 
