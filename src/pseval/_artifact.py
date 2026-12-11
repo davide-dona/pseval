@@ -1,13 +1,15 @@
+import abc
 import json
 import pathlib
 import types
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, Self
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from pseval import _provenance as provenance_lib
+from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 
 
@@ -33,13 +35,15 @@ def read_json(path: pathlib.Path) -> Any:
     return json.loads(path.read_text())
 
 
-class ArtifactWriter:
-    """A Parquet artifact, open for writing, its `Provenance` in the schema metadata.
+class ArtifactWriter[T](abc.ABC):
+    """A Parquet artifact of one row per prefix, open for appending rows, its `Provenance` in the
+    schema metadata.
 
-    Used as a context manager. Row groups go to a `.partial` file beside the destination, which
-    replaces the destination only when the block ends without an exception. A failure removes the
-    partial file and leaves any earlier artifact untouched. Each subclass passes the schema and
-    Parquet options of the file format its module owns.
+    Used as a context manager. Rows go to a `.partial` file beside the destination, which
+    replaces the destination only when the `with` block ends without an exception. A failure
+    removes the partial file and leaves any earlier artifact untouched. Each subclass passes the
+    schema and Parquet options of the file format its module owns, and encodes one item as one
+    row.
     """
 
     def __init__(
@@ -53,12 +57,13 @@ class ArtifactWriter:
         Args:
             path: Destination file, replaced if it exists once writing succeeds.
             provenance: Where the artifact comes from.
-            schema: The columns of every row group, without the provenance.
+            schema: The columns of every row, without the provenance.
             parquet_options: Keyword arguments of `pq.ParquetWriter`, such as the compression and
                 column encodings.
         """
         self._path = path
         self._partial = path.with_name(f'{path.name}.partial')
+        self._schema = schema
         self._writer = pq.ParquetWriter(
             where=self._partial, schema=provenance.stamp(schema), **(parquet_options or {})
         )
@@ -82,13 +87,28 @@ class ArtifactWriter:
         else:
             self._partial.unlink(missing_ok=True)
 
-    def _write_table(self, table: pa.Table) -> None:
-        """Write one table as one row group."""
-        self._writer.write_table(table)
+    def write(self, items: Sequence[T]) -> None:
+        """Append one row per item.
+
+        Args:
+            items: The items, in file order.
+        """
+        self._writer.write_table(
+            pa.Table.from_pylist(list(map(self._encode, items)), schema=self._schema)
+        )
+
+    @staticmethod
+    @abc.abstractmethod
+    def _encode(item: T) -> dict[str, Any]:
+        """The row of one item, by column name."""
 
 
-class ArtifactReader:
-    """Read a Parquet artifact, as written by `ArtifactWriter`."""
+class ArtifactReader[T](abc.ABC):
+    """A Parquet artifact written by `ArtifactWriter`, open for reading.
+
+    Used as a context manager. `batches` decodes the file a batch at a time, so a large file never
+    sits in memory whole.
+    """
 
     def __init__(self, path: pathlib.Path, schema: pa.Schema) -> None:
         """
@@ -121,46 +141,68 @@ class ArtifactReader:
 
     @property
     def provenance(self) -> provenance_lib.Provenance:
+        """Where the file comes from."""
         return self._provenance
 
-    def read_table(self) -> pa.Table:
-        """Read every row of the file at once."""
-        return self._parquet.read()
+    @property
+    def num_prefixes(self) -> int:
+        """How many prefixes the file holds, one per row."""
+        return self._parquet.metadata.num_rows
+
+    def batches(self, batch_size: int) -> Iterator[list[T]]:
+        """Decode the file a batch at a time, in file order.
+
+        Args:
+            batch_size: The most items per batch, at least one.
+
+        Yields:
+            list[T]: The items of one batch, in file order.
+
+        Raises:
+            ValueError: If `batch_size` is below one.
+        """
+        if batch_size < 1:
+            raise ValueError(f'batch_size must be at least one, got {batch_size}')
+        for batch in self._parquet.iter_batches(batch_size=batch_size):
+            yield list(map(self._decode, batch.to_pylist()))
+
+    def read(self) -> list[T]:
+        """Decode the whole file at once, holding it in memory.
+
+        Returns:
+            list[T]: Every item of the file, in file order.
+        """
+        return list(map(self._decode, self._parquet.read().to_pylist()))
+
+    @staticmethod
+    @abc.abstractmethod
+    def _decode(row: Mapping[str, Any]) -> T:
+        """The item one row holds, as `ArtifactWriter._encode` wrote it."""
 
 
 # The columns naming a prefix, first in every artifact holding one row per prefix.
 PREFIX_FIELDS = [('case_id', pa.large_string()), ('prefix_length', pa.int64())]
 
 
-def encode_prefix_refs(prefix_refs: Sequence[log_lib.PrefixRef]) -> dict[str, list]:
-    """The `PREFIX_FIELDS` columns of rows answering `prefix_refs`, by column name.
+def prefix_fields(prefix_ref: log_lib.PrefixRef) -> dict[str, Any]:
+    """The `PREFIX_FIELDS` values of the row answering a prefix, by column name.
 
     Args:
-        prefix_refs: One prefix per row.
+        prefix_ref: The prefix the row answers.
 
     Returns:
-        dict[str, list]: Each column of `PREFIX_FIELDS` as a list of row values.
+        dict[str, Any]: The row's `PREFIX_FIELDS` values.
     """
-    return {
-        'case_id': [prefix_ref.case_id for prefix_ref in prefix_refs],
-        'prefix_length': [prefix_ref.length for prefix_ref in prefix_refs],
-    }
+    return {'case_id': prefix_ref.case_id, 'prefix_length': prefix_ref.length}
 
 
-def decode_prefix_refs(table: pa.Table) -> list[log_lib.PrefixRef]:
-    """The prefix each row of `table` answers, read from its `PREFIX_FIELDS` columns.
+def prefix_ref_of(row: Mapping[str, Any]) -> log_lib.PrefixRef:
+    """The prefix a row answers, read from its `PREFIX_FIELDS` values.
 
     Args:
-        table: Rows holding the `PREFIX_FIELDS` columns.
+        row: A row holding the `PREFIX_FIELDS` columns, by column name.
 
     Returns:
-        list[log_lib.PrefixRef]: One prefix per row, in row order.
+        log_lib.PrefixRef: The prefix the row answers.
     """
-    return [
-        log_lib.PrefixRef(case_id=log_lib.CaseId(case_id), length=length)
-        for case_id, length in zip(
-            table.column('case_id').to_pylist(),
-            table.column('prefix_length').to_pylist(),
-            strict=True,
-        )
-    ]
+    return log_lib.PrefixRef(case_id=case_lib.CaseId(row['case_id']), length=row['prefix_length'])

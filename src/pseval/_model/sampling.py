@@ -1,5 +1,7 @@
 from collections.abc import Iterator
 
+import numpy as np
+
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval._model import protocol
@@ -30,7 +32,8 @@ def forecast_batches(
 
     Raises:
         ValueError: On `num_samples` below two, a forecast count or order other than the batch's
-            prefixes, a wrong sample count, or a sample longer than `max_suffix_length`.
+            prefixes, a wrong sample count, a sample longer than `max_suffix_length`, or a sample
+            whose inter-event times are not one finite, non-negative time per activity.
     """
     # Every metric compares samples with each other, so it needs at least two.
     if num_samples < 2:
@@ -42,7 +45,7 @@ def forecast_batches(
     for start in range(0, len(ordered), batch_size):
         batch_refs = ordered[start : start + batch_size]
         # Build the prefixes from the log
-        prefixes = log.batch(batch_refs)
+        prefixes = [log.prefix(prefix_ref) for prefix_ref in batch_refs]
         # Sample the batch
         forecasts = model.sample(prefixes, num_samples)
         # Check that the model answered each prefix
@@ -76,7 +79,8 @@ def _check_forecast(
 
     Raises:
         ValueError: If the forecast answers another prefix, holds another sample count, or holds
-            a sample longer than `max_suffix_length`.
+            a sample longer than `max_suffix_length` or whose inter-event times are not one
+            finite, non-negative time per activity.
     """
     if forecast.prefix_ref != prefix_ref:
         raise ValueError(f'The forecast of {prefix_ref} answers {forecast.prefix_ref}')
@@ -84,3 +88,9 @@ def _check_forecast(
         raise ValueError(f'{prefix_ref} has {len(forecast)} samples instead of {num_samples}')
     if forecast.lengths.max() > max_suffix_length:
         raise ValueError(f'{prefix_ref} has a sample longer than the cap of {max_suffix_length}')
+    for suffix in forecast:
+        minutes = suffix.inter_event_minutes
+        if suffix.activities.ndim != 1 or minutes.shape != suffix.activities.shape:
+            raise ValueError(f'{prefix_ref} has a sample without one time per activity')
+        if not np.isfinite(minutes).all() or (minutes < 0).any():
+            raise ValueError(f'{prefix_ref} has a negative or non-finite inter-event time')

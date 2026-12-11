@@ -3,6 +3,7 @@ name = "pseval"
 version = "1.0.0"
 description = "Evaluation protocol for probabilistic suffix prediction in predictive process monitoring"
 readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.13"
 dependencies = [
     "declarray",

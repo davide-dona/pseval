@@ -1,30 +1,33 @@
-import pandas as pd
+from collections.abc import Sequence
+
+import numpy as np
+
+from pseval._log import case as case_lib
 
 
-def case_durations(log: pd.DataFrame) -> pd.Series:
-    """The duration of every case in days, first event to last, indexed by case."""
-    edges = log.groupby('case_id')['timestamp'].agg(['min', 'max'])
-    return (edges['max'] - edges['min']).dt.total_seconds() / 86_400.0
-
-
-def case_lengths(log: pd.DataFrame) -> pd.Series:
-    """The length of every case in events, indexed by case."""
-    return log.groupby('case_id').size()
+def duration_days(case: case_lib.Case) -> float:
+    """The days from a case's first event to its last."""
+    return float((case.stop - case.start) / np.timedelta64(1, 'D'))
 
 
 def drop_outlier_cases(
-    log: pd.DataFrame, *, max_duration_days: float, max_length: int
-) -> pd.DataFrame:
+    cases: Sequence[case_lib.Case], *, max_duration_days: float, max_length: int
+) -> list[case_lib.Case]:
     """Keep the cases running at most `max_duration_days`, first event to last, and holding at
     most `max_length` events.
 
     A case spanning decades is a broken timestamp rather than a slow process.
     """
-    kept = (case_durations(log) <= max_duration_days) & (case_lengths(log) <= max_length)
-    return log[log['case_id'].isin(kept.index[kept])]
+    return [
+        case
+        for case in cases
+        if duration_days(case) <= max_duration_days and len(case) <= max_length
+    ]
 
 
-def drop_cases_starting_late(log: pd.DataFrame, *, window_start: pd.Timestamp) -> pd.DataFrame:
+def drop_cases_starting_late(
+    cases: Sequence[case_lib.Case], *, window_start: np.datetime64
+) -> list[case_lib.Case]:
     """Keep the cases starting at or before `window_start`.
 
     A log is a snapshot: a case still running when it was extracted ends at its last recorded
@@ -34,11 +37,10 @@ def drop_cases_starting_late(log: pd.DataFrame, *, window_start: pd.Timestamp) -
     independent of the scored suffixes.
 
     Args:
-        log: The log, one row per event.
+        cases: The cases.
         window_start: The start of the end window, the latest start a kept case may have.
 
     Returns:
-        The rows of the kept cases.
+        The kept cases.
     """
-    starts = log.groupby('case_id')['timestamp'].min()
-    return log[log['case_id'].map(starts) <= window_start]
+    return [case for case in cases if case.start <= window_start]

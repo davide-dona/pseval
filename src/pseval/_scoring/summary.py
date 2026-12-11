@@ -1,33 +1,41 @@
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Iterable
+from typing import Self
 
-import pandas as pd
+import numpy as np
+
+from pseval._metrics import metrics as metrics_lib
+from pseval._scoring import scorer as scorer_lib
 
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Summary:
-    """Equal-weight means of every metric.
+    """Equal-weight means of every metric over a set of prefixes.
 
     Attributes:
         prefixes: How many prefixes were summarized.
-        overall: One value per metric, indexed by metric name.
+        overall: The mean of each metric, by metric name.
     """
 
     prefixes: int
-    overall: pd.Series
+    overall: dict[str, float]
 
+    @classmethod
+    def of(cls, scores: Iterable[scorer_lib.Score]) -> Self:
+        """Summarize the scores of a set of prefixes, each weighing the same.
 
-def summarize(frame: pd.DataFrame, names: Sequence[str]) -> Summary:
-    """Equal-weight means of the metric columns `names`.
+        Args:
+            scores: The score of each prefix, at least one.
 
-    Args:
-        frame: One row per prefix, holding `names`.
-        names: The metric columns to average.
-
-    Returns:
-        Summary: The means of every metric of `names`.
-    """
-    return Summary(
-        prefixes=len(frame),
-        overall=frame[list(names)].mean(),
-    )
+        Returns:
+            Summary: The mean of every metric.
+        """
+        names = metrics_lib.NAMES
+        # [N, M] Each prefix's value of each metric.
+        values = np.array([[score.values[name] for name in names] for score in scores])
+        return cls(
+            prefixes=len(values),
+            overall={
+                name: float(mean) for name, mean in zip(names, values.mean(axis=0), strict=True)
+            },
+        )

@@ -4,14 +4,14 @@ import pathlib
 import tqdm
 
 from pseval import _provenance as provenance_lib
-from pseval._benchmark import benchmark as benchmark_lib
 from pseval._generation import store as generation_store
 from pseval._model import protocol, sampling
+from pseval._task import task as task_lib
 
 
 def generate(
     model: protocol.SuffixModel,
-    benchmark: benchmark_lib.Benchmark,
+    task: task_lib.Task,
     path: str | pathlib.Path,
     *,
     model_name: str,
@@ -22,7 +22,7 @@ def generate(
 
     Args:
         model: The trained model.
-        benchmark: The benchmark to generate on.
+        task: The task to generate on.
         path: Destination file. An existing file is replaced only once generation succeeds.
         model_name: The model's name, stored in the provenance of the generations and their scores.
         num_samples: Samples per prefix, at least two.
@@ -33,21 +33,24 @@ def generate(
 
     Raises:
         ValueError: If `num_samples` is below two, or if the model returns a forecast for another
-            prefix, with another sample count, or with a sample longer than the benchmark's
-            `max_suffix_length`. Any earlier file at `path` is left as it was.
+            prefix, with another sample count, with a sample longer than the task's
+            `max_suffix_length`, or with a sample whose inter-event times are not one finite,
+            non-negative time per activity. Any earlier file at `path` is left as it was.
     """
     path = pathlib.Path(path)
-    provenance = provenance_lib.Provenance(model=model_name, benchmark=benchmark.digest)
+    provenance = provenance_lib.Provenance(model=model_name, task=task.digest)
 
-    test = benchmark_lib.read_test_split(benchmark)
+    # Read the test split and sample suffixes in batches.
+    test = task_lib.read_test_split(task)
     batches = sampling.forecast_batches(
         model=model,
         log=test,
         num_samples=num_samples,
-        max_suffix_length=benchmark.max_suffix_length,
+        max_suffix_length=task.max_suffix_length,
         batch_size=batch_size,
     )
-
+    # forecast_batches is a generator, so we can write the file as we go,
+    # without holding all forecasts in memory.
     with generation_store.GenerationsWriter(path=path, provenance=provenance) as writer:
         for batch in tqdm.tqdm(
             batches,

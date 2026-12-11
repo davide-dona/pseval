@@ -1,9 +1,12 @@
+from collections.abc import Sequence
+
 import numpy as np
 
-from pseval._benchmark import benchmark as benchmark_lib
+from pseval._log import case as case_lib
 from pseval._log import log as log_lib
 from pseval._model import forecast as forecast_lib
 from pseval._model import protocol
+from pseval._task import task as task_lib
 from pseval.baselines import _suffix_pool as suffix_pool
 
 
@@ -12,18 +15,18 @@ class Unconditional(protocol.SuffixModel):
     marginal suffix distribution over train prefixes.
     """
 
-    def __init__(self, benchmark: benchmark_lib.Benchmark, *, seed: int) -> None:
-        """Collect the suffix of every train prefix of the benchmark.
+    def __init__(self, task: task_lib.Task, *, seed: int) -> None:
+        """Collect the suffix of every train prefix of the task.
 
         Args:
-            benchmark: The benchmark whose train split the baseline copies.
+            task: The task whose train split the baseline copies.
             seed: Seed of the generator every `sample` call draws from.
         """
         self._rng = np.random.default_rng(seed)
-        self._pool = suffix_pool.SuffixPool(benchmark.train)
+        self._pool = suffix_pool.SuffixPool(task.train)
 
     def sample(
-        self, prefixes: log_lib.PrefixBatch, num_samples: int
+        self, prefixes: Sequence[case_lib.Prefix], num_samples: int
     ) -> list[forecast_lib.Forecast]:
         """Sample `num_samples` train suffixes per prefix, independently and with replacement.
 
@@ -35,4 +38,6 @@ class Unconditional(protocol.SuffixModel):
             list[forecast_lib.Forecast]: One forecast per prefix, in batch order.
         """
         chosen = self._rng.integers(len(self._pool), size=(len(prefixes), num_samples))
-        return self._pool.forecasts(prefix_refs=prefixes.prefix_refs, chosen=chosen)
+        return self._pool.forecasts(
+            prefix_refs=[log_lib.PrefixRef.of(prefix) for prefix in prefixes], chosen=chosen
+        )

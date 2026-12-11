@@ -21,13 +21,13 @@ class Provenance:
 
     Attributes:
         model: The name of the model whose samples a generations or scores file holds.
-        benchmark: The digest of the benchmark generations or scores were produced on.
+        task: The digest of the task generations or scores were produced on.
         generations: The digest of the generations file scores were computed from, `None` for
             a generations file.
     """
 
     model: str
-    benchmark: Digest
+    task: Digest
     generations: Digest | None = None
 
     def stamp(self, schema: pa.Schema) -> pa.Schema:
@@ -55,21 +55,21 @@ class Provenance:
         generations = payload['generations']
         return cls(
             model=payload['model'],
-            benchmark=Digest(payload['benchmark']),
+            task=Digest(payload['task']),
             generations=None if generations is None else Digest(generations),
         )
 
-    def require_benchmark_digest(self, expected: Digest) -> None:
-        """Require the artifact to have been produced on the benchmark whose digest is `expected`.
+    def require_task_digest(self, expected: Digest) -> None:
+        """Require the artifact to have been produced on the task whose digest is `expected`.
 
         Args:
-            expected: The benchmark's digest.
+            expected: The task's digest.
 
         Raises:
             ValueError: If it was produced on another one.
         """
-        if self.benchmark != expected:
-            raise ValueError(f'Produced on benchmark {self.benchmark[:12]}, not on {expected[:12]}')
+        if self.task != expected:
+            raise ValueError(f'Produced on task {self.task[:12]}, not on {expected[:12]}')
 
 
 def digest(path: pathlib.Path) -> Digest:
