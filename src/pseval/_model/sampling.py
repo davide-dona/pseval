@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 import numpy as np
 
@@ -10,19 +10,21 @@ from pseval._model import protocol
 def forecast_batches(
     model: protocol.SuffixModel,
     log: log_lib.Log,
+    prefix_refs: Sequence[log_lib.PrefixRef],
     num_samples: int,
     *,
     max_suffix_length: int,
     batch_size: int,
 ) -> Iterator[list[forecast_lib.Forecast]]:
-    """Sample a model's forecasts for every scored prefix of a log, one batch at a time.
+    """Sample a model's forecasts for prefixes of a log, one batch at a time.
 
     The prefixes are sorted by length and cut into batches of `batch_size`.
     Every batch is checked before it is yielded.
 
     Args:
         model: The model to sample.
-        log: The split whose scored prefixes are forecast.
+        log: The split the prefixes are taken from.
+        prefix_refs: The prefixes to forecast, scored prefixes of `log`.
         num_samples: Samples per prefix, at least two.
         max_suffix_length: The most events a sample may hold.
         batch_size: Prefixes per `sample` call.
@@ -40,7 +42,7 @@ def forecast_batches(
         raise ValueError('Every metric needs at least two samples per prefix')
 
     # Sort the prefixes by length so that the model can batch them efficiently.
-    ordered = sorted(log.prefix_refs(), key=lambda prefix_ref: prefix_ref.length)
+    ordered = sorted(prefix_refs, key=lambda prefix_ref: prefix_ref.length)
 
     for start in range(0, len(ordered), batch_size):
         batch_refs = ordered[start : start + batch_size]

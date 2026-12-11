@@ -1,7 +1,8 @@
 # Select on validation
 
 `pseval.validate` scores a model on the validation split, so you can compare candidate models
-without touching test. It samples every scored validation prefix, scores the samples in memory,
+without touching test. It samples every scored validation prefix, or a fixed random subset of
+them (see [Configure runs](configure-runs.md#validation-prefixes)), scores the samples in memory,
 and returns a `pseval.Summary`, without writing a file.
 
 ```python
@@ -9,8 +10,8 @@ summary = pseval.validate(model, task)
 print(summary.prefixes, summary.overall['joint/kernel_score'])
 ```
 
-`summary.overall` is a dictionary holding each metric's mean over the validation prefixes, by
-metric name, and `summary.prefixes` counts those prefixes.
+`summary.overall` is a dictionary holding each metric's mean over the scored validation
+prefixes, by metric name, and `summary.prefixes` counts those prefixes.
 
 ## Choose a selection metric
 
