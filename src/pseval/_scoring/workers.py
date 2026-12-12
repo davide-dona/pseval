@@ -51,6 +51,10 @@ class Workers:
         self._processes = (
             workers if workers is not None else min(os.cpu_count() or 1, _MAX_DEFAULT_WORKERS)
         )
+        # Each process limits its memory on one indexed device, so a bare `cuda` resolves to the
+        # current device, the one it names in this process.
+        if device.type == 'cuda' and device.index is None:
+            device = torch.device(type='cuda', index=torch.cuda.current_device())
         self._executor = futures.ProcessPoolExecutor(
             max_workers=self._processes,
             mp_context=multiprocessing.get_context('spawn'),
