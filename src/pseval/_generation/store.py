@@ -9,7 +9,8 @@ from pseval import _provenance as provenance_lib
 from pseval._model import forecast as forecast_lib
 
 # The generations file: one row per test prefix; samples are nested as a list of structs, each
-# holding one suffix's activity names and float64 inter-event minutes.
+# holding one suffix's activity names and float32 inter-event minutes: the trailing digits of a
+# sampled float64 are noise that does not compress.
 # Observed suffixes are not stored: scoring reads them from the task.
 SCHEMA = pa.schema(
     [
@@ -27,7 +28,7 @@ SCHEMA = pa.schema(
                             ),
                             (
                                 'inter_event_minutes',
-                                pa.list_(pa.field(name='element', type=pa.float64())),
+                                pa.list_(pa.field(name='element', type=pa.float32())),
                             ),
                         ]
                     ),
