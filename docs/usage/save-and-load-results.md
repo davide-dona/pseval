@@ -23,7 +23,8 @@ with pseval.GenerationsReader('generations.parquet') as reader:
 
 `reader.read()` decodes the whole file at once instead. Each forecast iterates over its samples,
 each a `pseval.PredictedSuffix` with `activities` and `inter_event_minutes` (see
-[Models](../concepts/models.md#building-a-forecast)).
+[Models](../concepts/models.md#building-a-forecast)). The file stores the times in float32 to stay
+small, so a time read back can differ from the sampled one by a relative rounding error below 1e-7.
 
 ## The scores file
 
