@@ -7,8 +7,10 @@ import torch
 # Highest polynomial degree pySigLib's solver keeps on each cell of the PDE grid.
 _SOLVER_ORDER = 8
 
-# Upper bound on the grid cells of one solver call, which bounds its device memory.
-_CHUNK_CELLS = 1 << 26
+# Upper bound on the grid cells of one solver call, which bounds its device memory. pySigLib
+# allocates that memory itself, outside the share of the device each scoring process limits torch
+# to, so only this bound leaves room for the other processes on the device.
+_CHUNK_CELLS = 1 << 24
 
 
 def pair_kernels(
