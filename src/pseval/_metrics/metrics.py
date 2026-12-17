@@ -8,8 +8,8 @@ from pseval._metrics import scored_prefix as scored_prefix_lib
 from pseval._metrics.groups import (
     activity,
     conformance,
-    distance,
     joint,
+    legacy,
     remaining_time,
     suffix_length,
 )
@@ -24,7 +24,7 @@ NAMES = (
     *suffix_length.NAMES,
     *remaining_time.NAMES,
     *conformance.NAMES,
-    *distance.NAMES,
+    *legacy.NAMES,
 )
 
 
@@ -90,7 +90,7 @@ class Metrics:
             suffix_length.values(scored_prefixes),
             remaining_time.values(scored_prefixes),
             conformance.values(scored_prefixes, declare=self.declare),
-            distance.values(scored_prefixes, vocabulary=self.vocabulary),
+            legacy.values(scored_prefixes, vocabulary=self.vocabulary),
         )
         # Each group gives one row per prefix; a prefix's rows merge in `NAMES` order.
         return [

@@ -7,7 +7,7 @@ from rapidfuzz.distance import DamerauLevenshtein
 
 from pseval._log import case as case_lib
 from pseval._metrics import scored_prefix as scored_prefix_lib
-from pseval._metrics.signature import kernel as kernel_lib
+from pseval._metrics.kernels import matrix as matrix_lib
 from pseval._task.fitted import vocabulary as vocabulary_lib
 
 # The activities of one suffix, each as its vocabulary code.
@@ -93,60 +93,41 @@ def damerau_levenshtein(*, left: Sequence[Codes], right: Sequence[Codes]) -> np.
     )
 
 
-def kernels(
+def kernel_matrices(
     scored_prefixes: Sequence[scored_prefix_lib.ScoredPrefix],
     *,
     vocabulary: vocabulary_lib.Vocabulary,
     distance: Distance,
-) -> list[kernel_lib.Kernels]:
-    """Return the kernel `1 - d` of each prefix's samples, among themselves and with the observed
-    suffix, for a distance `d` between their activities.
+) -> list[matrix_lib.KernelMatrix]:
+    """Return each prefix's kernel matrix `1 - d`, each distinct suffix of the batch coded once
+    and each distinct sample of a prefix compared once.
 
     Args:
         scored_prefixes: The scored prefixes whose samples and observed suffix are compared.
-        vocabulary: The task's vocabulary. Every activity outside it, observed or sampled, is the
-            one activity `UNK`.
-        distance: The distance between two suffixes.
-
-    Returns:
-        list[kernel_lib.Kernels]: The kernels of each prefix, in input order.
-    """
-    return [
-        _prefix_kernels(scored_prefix, vocabulary=vocabulary, distance=distance)
-        for scored_prefix in scored_prefixes
-    ]
-
-
-def _prefix_kernels(
-    scored_prefix: scored_prefix_lib.ScoredPrefix,
-    *,
-    vocabulary: vocabulary_lib.Vocabulary,
-    distance: Distance,
-) -> kernel_lib.Kernels:
-    """Return the kernels of one prefix, the distance computed once per distinct sample.
-
-    Args:
-        scored_prefix: The scored prefix whose samples and observed suffix are compared.
         vocabulary: The task's vocabulary, which codes the activities.
         distance: The distance between two suffixes.
 
     Returns:
-        kernel_lib.Kernels: The kernels of the prefix.
+        list[matrix_lib.KernelMatrix]: The kernel matrix of each prefix, in input order.
     """
-    positions: dict[Codes, int] = {}
-    samples = np.fromiter(
-        (
-            positions.setdefault(_codes(sample, vocabulary=vocabulary), len(positions))
-            for sample in scored_prefix.forecast
-        ),
-        np.int64,
-        len(scored_prefix.forecast),
+    distinct = matrix_lib.distinct_suffixes(
+        scored_prefixes=scored_prefixes, key=lambda suffix: tuple(suffix.activities)
     )
-    distinct = list(positions)
-    between_samples = distance(left=distinct, right=distinct)[samples[:, None], samples[None, :]]
-    observed = [_codes(scored_prefix.observed, vocabulary=vocabulary)]
-    to_observed = distance(left=distinct, right=observed)[samples, 0]
-    return kernel_lib.Kernels(between_samples=1.0 - between_samples, to_observed=1.0 - to_observed)
+    codes = [_codes(suffix, vocabulary=vocabulary) for suffix in distinct.suffixes]
+    result = []
+    for indices in distinct.indices:
+        # `samples[i]` is the distinct sample of sample `i`.
+        unique, samples = np.unique(indices.samples, return_inverse=True)
+        sample_codes = [codes[index] for index in unique]
+        between_samples = distance(left=sample_codes, right=sample_codes)
+        to_observed = distance(left=sample_codes, right=[codes[indices.observed]])
+        result.append(
+            matrix_lib.KernelMatrix(
+                between_samples=1.0 - between_samples[samples[:, None], samples[None, :]],
+                to_observed=1.0 - to_observed[samples, 0],
+            )
+        )
+    return result
 
 
 def _codes(suffix: case_lib.Suffix, *, vocabulary: vocabulary_lib.Vocabulary) -> Codes:

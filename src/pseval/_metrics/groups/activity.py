@@ -3,8 +3,8 @@ from collections.abc import Sequence
 import torch
 
 from pseval._metrics import scored_prefix as scored_prefix_lib
-from pseval._metrics import scoring_rules
-from pseval._metrics.signature import kernel as kernel_lib
+from pseval._metrics.kernels import suffix as suffix_kernel
+from pseval._metrics.scoring_rules import kernel as kernel_rules
 from pseval._task.fitted import vocabulary as vocabulary_lib
 
 # The metrics of the activity group, in column order.
@@ -32,11 +32,11 @@ def values(
         dict(
             zip(
                 NAMES,
-                (scoring_rules.kernel_score(kernels), scoring_rules.kernel_spread(kernels)),
+                (kernel_rules.kernel_score(matrix), kernel_rules.kernel_spread(matrix)),
                 strict=True,
             )
         )
-        for kernels in kernel_lib.activity_kernels(
+        for matrix in suffix_kernel.activity_kernel_matrices(
             scored_prefixes=scored_prefixes, vocabulary=vocabulary, device=device
         )
     ]

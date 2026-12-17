@@ -3,7 +3,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from pseval._metrics import scored_prefix as scored_prefix_lib
-from pseval._metrics import scoring_rules
+from pseval._metrics.scoring_rules import scalar as scalar_rules
 
 # The metrics of the remaining time group, in column order.
 NAMES = ('remaining_time/crps_days', 'remaining_time/crps_spread_days', 'remaining_time/pit')
@@ -25,7 +25,7 @@ def values(scored_prefixes: Sequence[scored_prefix_lib.ScoredPrefix]) -> list[di
         dict(
             zip(
                 NAMES,
-                scoring_rules.scalar_scores(
+                scalar_rules.scalar_scores(
                     samples=np.array(
                         [sample.inter_event_minutes.sum() for sample in scored_prefix.forecast]
                     )

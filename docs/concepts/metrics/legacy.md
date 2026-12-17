@@ -1,10 +1,10 @@
-# Distance
+# Legacy
 
-The distance group scores the order of the suffix's activities, ignores time, and **never ranks
-models**. It holds the scores that suffix prediction has been evaluated with, so pseval results
-can be compared with earlier work. Some of them are proper, but they compare suffixes more
-coarsely than [`activity/kernel_score`](activity.md), which is the proper activity score that
-ranks.
+The legacy group holds the metrics of earlier work on suffix prediction. They are kept only as
+diagnostics, so pseval results can be compared with that work, and they **never rank models**.
+Each scores the order of the suffix's activities and ignores time. Some of them are proper, but
+they compare suffixes more coarsely than [`activity/kernel_score`](activity.md), which is the
+proper activity score that ranks.
 
 ## Kernel scores with a distance
 
@@ -27,14 +27,14 @@ sample holds the observed activities, and lower is better.
 Activities are compared through the task's vocabulary, so every activity unseen in train is the
 same activity `UNK` (see [Scoring](../scoring.md#one-score-per-prefix)).
 
-## `distance/exact_kernel_score`
+## `legacy/exact_kernel_score`
 
 The kernel score with the exact distance: 0 between two suffixes with the same activities in the
 same order, and 1 between any two others. The score is strictly proper, but it sees no partial
 similarity: a sample one activity away from the observed suffix scores as badly as one with
 nothing in common with it.
 
-## `distance/bigram_kernel_score`
+## `legacy/bigram_kernel_score`
 
 The kernel score with the bigram distance: the total variation distance, half the L1 distance,
 between the frequencies of the consecutive activity pairs of two suffixes. The start and the end
@@ -42,7 +42,7 @@ of a suffix count as pairs too, so its first and last activities matter. The sco
 but not strictly: two different suffixes can hold the same pairs, such as `a a b a` and
 `a b a a`, so a model that confuses them is not penalized for it.
 
-## `distance/dl_kernel_score`
+## `legacy/dl_kernel_score`
 
 The kernel score with the normalized Damerau-Levenshtein distance: the fewest insertions,
 deletions, substitutions, and swaps of neighbors that turn one suffix into the other, divided by
@@ -52,8 +52,8 @@ score by forecasting a distribution other than the one it believes.
 
 ## Spreads
 
-`distance/exact_kernel_spread`, `distance/bigram_kernel_spread`, and
-`distance/dl_kernel_spread` are the spread terms of the three scores:
+`legacy/exact_kernel_spread`, `legacy/bigram_kernel_spread`, and
+`legacy/dl_kernel_spread` are the spread terms of the three scores:
 
 $$
 \frac{1}{2K(K-1)} \sum_{i \neq j} d(x_i, x_j)
@@ -63,7 +63,7 @@ Each is 0 when every sample holds the same activities in the same order, and gro
 disagree with each other. Each score equals the mean distance to the observed suffix minus its
 spread.
 
-## `distance/dl_similarity`
+## `legacy/dl_similarity`
 
 The mean normalized Damerau-Levenshtein similarity of the samples to the observed suffix:
 

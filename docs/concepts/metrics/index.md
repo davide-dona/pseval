@@ -16,8 +16,8 @@ Only the scores marked as ranking in [Every metric](#every-metric) rank models, 
 is proper. Every other metric is a diagnostic: it explains why a ranking score is what it is,
 such as a forecast that is too narrow, but a model can improve it without forecasting better, or
 it compares suffixes more coarsely than a ranking score does. A diagnostic never ranks. The
-[distance group](distance.md) holds the scores of earlier work on suffix prediction, kept so
-results can be compared with it, and none of them ranks, not even the proper ones.
+[legacy group](legacy.md) holds the metrics of earlier work on suffix prediction, kept only as
+diagnostics so results can be compared with it, and none of them ranks, not even the proper ones.
 
 ## Fair estimates from samples
 
@@ -54,14 +54,14 @@ the metrics as below.
 | [`remaining_time/crps_spread_days`](remaining-time.md) | no | no | days |
 | [`remaining_time/pit`](remaining-time.md) | no | no | quantile in $[0, 1]$ |
 | [`conformance/sample_rate`](conformance.md) | no | no | fraction of samples |
-| [`distance/exact_kernel_score`](distance.md) | no | strictly | none |
-| [`distance/exact_kernel_spread`](distance.md) | no | no | none |
-| [`distance/bigram_kernel_score`](distance.md) | no | yes | none |
-| [`distance/bigram_kernel_spread`](distance.md) | no | no | none |
-| [`distance/dl_kernel_score`](distance.md) | no | no | none |
-| [`distance/dl_kernel_spread`](distance.md) | no | no | none |
-| [`distance/dl_similarity`](distance.md) | no | no | none, higher is better |
+| [`legacy/exact_kernel_score`](legacy.md) | no | strictly | none |
+| [`legacy/exact_kernel_spread`](legacy.md) | no | no | none |
+| [`legacy/bigram_kernel_score`](legacy.md) | no | yes | none |
+| [`legacy/bigram_kernel_spread`](legacy.md) | no | no | none |
+| [`legacy/dl_kernel_score`](legacy.md) | no | no | none |
+| [`legacy/dl_kernel_spread`](legacy.md) | no | no | none |
+| [`legacy/dl_similarity`](legacy.md) | no | no | none, higher is better |
 
 `joint/kernel_score` is the headline metric: it is the only ranking score that compares the
 activities and the times of a suffix together. Lower is better for every metric but
-`distance/dl_similarity`, which keeps the orientation of the literature.
+`legacy/dl_similarity`, which keeps the orientation of the literature.

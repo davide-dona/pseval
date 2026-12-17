@@ -3,8 +3,8 @@ from collections.abc import Sequence
 import torch
 
 from pseval._metrics import scored_prefix as scored_prefix_lib
-from pseval._metrics import scoring_rules
-from pseval._metrics.signature import kernel as kernel_lib
+from pseval._metrics.kernels import suffix as suffix_kernel
+from pseval._metrics.scoring_rules import kernel as kernel_rules
 from pseval._task.fitted import vocabulary as vocabulary_lib
 
 # The metrics of the joint group, in column order.
@@ -30,8 +30,8 @@ def values(
         list[dict[str, float]]: The value of each of `NAMES` on each prefix, in input order.
     """
     return [
-        dict(zip(NAMES, (scoring_rules.kernel_score(kernels),), strict=True))
-        for kernels in kernel_lib.joint_kernels(
+        dict(zip(NAMES, (kernel_rules.kernel_score(matrix),), strict=True))
+        for matrix in suffix_kernel.joint_kernel_matrices(
             scored_prefixes=scored_prefixes,
             vocabulary=vocabulary,
             time_scale=time_scale,
