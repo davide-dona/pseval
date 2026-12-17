@@ -3,34 +3,9 @@ import zlib
 import numpy as np
 
 from pseval._log import log as log_lib
-from pseval._metrics.signature import kernel as kernel_lib
 
 # Seeds the uniform that breaks PIT ties, together with the prefix.
 _PIT_SEED = 42
-
-
-def kernel_score(kernels: kernel_lib.Kernels) -> float:
-    """Return the fair kernel score, `1/2 mean_{i!=j} k(x_i, x_j) - mean_i k(x_i, y) + 1/2`.
-
-    The constant makes the score of samples all equal to the observation zero under a normalized
-    kernel. It equals `1 - mean_i k(x_i, y)` minus `kernel_spread`.
-
-    Args:
-        kernels: The normalized kernels of at least two samples.
-    """
-    return 1.0 - float(kernels.to_observed.mean()) - kernel_spread(kernels)
-
-
-def kernel_spread(kernels: kernel_lib.Kernels) -> float:
-    """Return the spread term of the fair kernel score, `1/2 (1 - mean_{i!=j} k(x_i, x_j))`.
-
-    Args:
-        kernels: The normalized kernels of at least two samples.
-    """
-    between_samples = kernels.between_samples
-    num_samples = len(between_samples)
-    pair_sum = float(between_samples.sum()) - float(between_samples.trace())
-    return 0.5 * (1.0 - pair_sum / (num_samples * (num_samples - 1.0)))
 
 
 def scalar_scores(

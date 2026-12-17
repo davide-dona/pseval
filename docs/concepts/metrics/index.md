@@ -12,9 +12,12 @@ the lowest expected score by forecasting the distribution the outcome is really 
 model therefore cannot improve a proper score by reporting a sharper or a broader distribution
 than the one it believes.
 
-Only proper scores rank models, those marked proper in [Every metric](#every-metric). Every other metric is a
-diagnostic: it explains why a proper score is what it is, such as a forecast that is too narrow,
-but a model can improve it without forecasting better. A diagnostic never ranks.
+Only the scores marked as ranking in [Every metric](#every-metric) rank models, and each of them
+is proper. Every other metric is a diagnostic: it explains why a ranking score is what it is,
+such as a forecast that is too narrow, but a model can improve it without forecasting better, or
+it compares suffixes more coarsely than a ranking score does. A diagnostic never ranks. The
+[legacy group](legacy.md) holds the metrics of earlier work on suffix prediction, kept only as
+diagnostics so results can be compared with it, and none of them ranks, not even the proper ones.
 
 ## Fair estimates from samples
 
@@ -39,18 +42,26 @@ group has its own page. A `Score`, a `Summary`, and a scores file all key their 
 names, so a logger that groups keys by their prefix before `/`, such as Weights & Biases, groups
 the metrics as below.
 
-| Metric | Proper | Unit |
-| --- | --- | --- |
-| [`joint/kernel_score`](joint.md) | yes | none |
-| [`activity/kernel_score`](activity.md) | yes | none |
-| [`activity/kernel_spread`](activity.md) | no | none |
-| [`suffix_length/crps`](suffix-length.md) | yes | events |
-| [`suffix_length/crps_spread`](suffix-length.md) | no | events |
-| [`suffix_length/pit`](suffix-length.md) | no | quantile in $[0, 1]$ |
-| [`remaining_time/crps_days`](remaining-time.md) | yes | days |
-| [`remaining_time/crps_spread_days`](remaining-time.md) | no | days |
-| [`remaining_time/pit`](remaining-time.md) | no | quantile in $[0, 1]$ |
-| [`conformance/sample_rate`](conformance.md) | no | fraction of samples |
+| Metric | Ranks | Proper | Unit |
+| --- | --- | --- | --- |
+| [`joint/kernel_score`](joint.md) | yes | yes | none |
+| [`activity/kernel_score`](activity.md) | yes | yes | none |
+| [`activity/kernel_spread`](activity.md) | no | no | none |
+| [`suffix_length/crps`](suffix-length.md) | yes | yes | events |
+| [`suffix_length/crps_spread`](suffix-length.md) | no | no | events |
+| [`suffix_length/pit`](suffix-length.md) | no | no | quantile in $[0, 1]$ |
+| [`remaining_time/crps_days`](remaining-time.md) | yes | yes | days |
+| [`remaining_time/crps_spread_days`](remaining-time.md) | no | no | days |
+| [`remaining_time/pit`](remaining-time.md) | no | no | quantile in $[0, 1]$ |
+| [`conformance/sample_rate`](conformance.md) | no | no | fraction of samples |
+| [`legacy/exact_kernel_score`](legacy.md) | no | strictly | none |
+| [`legacy/exact_kernel_spread`](legacy.md) | no | no | none |
+| [`legacy/bigram_kernel_score`](legacy.md) | no | yes | none |
+| [`legacy/bigram_kernel_spread`](legacy.md) | no | no | none |
+| [`legacy/dl_kernel_score`](legacy.md) | no | no | none |
+| [`legacy/dl_kernel_spread`](legacy.md) | no | no | none |
+| [`legacy/dl_similarity`](legacy.md) | no | no | none, higher is better |
 
-`joint/kernel_score` is the headline metric: it is the only proper score that compares the
-activities and the times of a suffix together.
+`joint/kernel_score` is the headline metric: it is the only ranking score that compares the
+activities and the times of a suffix together. Lower is better for every metric but
+`legacy/dl_similarity`, which keeps the orientation of the literature.
