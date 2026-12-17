@@ -14,8 +14,8 @@ from pseval._task.fitted import vocabulary as vocabulary_lib
 
 @dataclasses.dataclass(frozen=True, eq=False)
 class Kernels:
-    """The normalized signature kernel of one prefix's samples, among themselves and with the
-    observed suffix.
+    """A normalized kernel of one prefix's samples, among themselves and with the observed
+    suffix: the signature kernel, or one minus a distance between activities.
 
     Attributes:
         between_samples: `[K, K]` float64 kernel between each pair of samples, one on the

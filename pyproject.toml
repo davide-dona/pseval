@@ -13,6 +13,7 @@ dependencies = [
     "pyarrow>=25.0.0",
     "pysiglib>=4.0.0",
     "pysiglib[cuda]>=4.0.0 ; sys_platform == 'linux'",
+    "rapidfuzz>=4.0.0",
     "torch>=2.13.0",
     "tqdm>=4.69.1",
 ]

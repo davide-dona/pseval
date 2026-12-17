@@ -15,14 +15,14 @@ prefixes, by metric name, and `summary.prefixes` counts those prefixes.
 
 ## Choose a selection metric
 
-Which metric selects the model is your choice. Select on a proper score, since only proper scores
-cannot be improved by forecasting a distribution the model does not believe (see
+Which metric selects the model is your choice. Select on a ranking score, since ranking scores
+are proper and cannot be improved by forecasting a distribution the model does not believe (see
 [Proper scores and diagnostics](../concepts/metrics/index.md#proper-scores-and-diagnostics)).
-`joint/kernel_score` is the natural default, because it is the only proper score that compares
+`joint/kernel_score` is the natural default, because it is the only ranking score that compares
 the activities and the times of a suffix together.
 
 ```python
-proper = [
+ranking = [
     'joint/kernel_score',
     'activity/kernel_score',
     'suffix_length/crps',
@@ -30,11 +30,11 @@ proper = [
 ]
 summaries = {name: pseval.validate(model, task) for name, model in candidates.items()}
 best = min(summaries, key=lambda name: summaries[name].overall['joint/kernel_score'])
-print({name: summaries[best].overall[name] for name in proper})
+print({name: summaries[best].overall[name] for name in ranking})
 ```
 
-`proper` lists every proper score (see [Every metric](../concepts/metrics/index.md#every-metric)),
-so the last line prints all the scores that rank models.
+`ranking` lists every score that ranks models (see
+[Every metric](../concepts/metrics/index.md#every-metric)), so the last line prints all of them.
 
 Validation prefixes face shorter remaining times than test prefixes do, so a validation score
 estimates the test score with a known bias (see [Protocol](../concepts/protocol.md#split)).

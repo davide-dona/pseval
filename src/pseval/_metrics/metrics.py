@@ -5,7 +5,14 @@ from typing import Self
 import torch
 
 from pseval._metrics import scored_prefix as scored_prefix_lib
-from pseval._metrics.groups import activity, conformance, joint, remaining_time, suffix_length
+from pseval._metrics.groups import (
+    activity,
+    conformance,
+    distance,
+    joint,
+    remaining_time,
+    suffix_length,
+)
 from pseval._task import task as task_lib
 from pseval._task.fitted import declare as declare_lib
 from pseval._task.fitted import vocabulary as vocabulary_lib
@@ -17,6 +24,7 @@ NAMES = (
     *suffix_length.NAMES,
     *remaining_time.NAMES,
     *conformance.NAMES,
+    *distance.NAMES,
 )
 
 
@@ -27,7 +35,8 @@ class Metrics:
     It holds plain values only, so it is copied to each scoring process.
 
     Attributes:
-        vocabulary: The task's vocabulary, one signature path axis per entry.
+        vocabulary: The task's vocabulary, one signature path axis per entry, which also codes
+            the activities the distance kernels compare.
         time_scale: Factor on each `log1p` of an inter-event time in minutes in the joint
             signature path.
         declare: The task's Declare model. A process that receives it before its checker is built
@@ -81,6 +90,7 @@ class Metrics:
             suffix_length.values(scored_prefixes),
             remaining_time.values(scored_prefixes),
             conformance.values(scored_prefixes, declare=self.declare),
+            distance.values(scored_prefixes, vocabulary=self.vocabulary),
         )
         # Each group gives one row per prefix; a prefix's rows merge in `NAMES` order.
         return [
