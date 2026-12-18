@@ -68,7 +68,7 @@ def _score_and_spread(matrix: matrix_lib.KernelMatrix) -> tuple[float, float]:
     """Return the fair kernel score of one prefix's kernel matrix and its spread term.
 
     Args:
-        matrix: The normalized kernel matrix of at least two samples.
+        matrix: The normalized kernel matrix of at least one sample.
 
     Returns:
         tuple[float, float]: The score and its spread, in that order.

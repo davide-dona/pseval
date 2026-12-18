@@ -35,6 +35,15 @@ Every proper score splits into a term measuring how far the samples lie from the
 minus a **spread** term measuring how far they lie from each other. pseval reports the spread as a
 diagnostic beside each score, so a score can be read as accuracy minus spread.
 
+### Point forecasts
+
+With $K = 1$ there is no pair of distinct samples, so the fair form is undefined. pseval then
+scores the single sample $x$ as a **point forecast**, a distribution certain of $x$: every spread
+is 0, a kernel score is $1 - k(x, y)$, and a CRPS is $|x - y|$. This is the exact score of a
+deterministic model. For a model that samples at random, it scores one draw as if the model were
+certain of it, which on average scores worse than the fair estimate of the same model at
+$K \geq 2$. A result at $K = 1$ therefore compares only with other results at $K = 1$.
+
 ## Every metric
 
 Each metric is named `group/metric`, its group being the part of the suffix it scores. Every

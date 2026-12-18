@@ -13,8 +13,10 @@ def scalar_scores(
 ) -> tuple[float, float, float]:
     """Return the fair CRPS, its spread term, and the randomized PIT of one prefix's scalar samples.
 
+    One sample is scored as a point forecast, whose CRPS is `|x - y|`.
+
     Args:
-        samples: `[K]` at least two samples.
+        samples: `[K]` at least one sample.
         observed: The observation, in the units of the samples.
         prefix_ref: The prefix the samples continue, which seeds the PIT's tie-breaking noise.
 
@@ -28,15 +30,19 @@ def scalar_scores(
 
 
 def _crps_spread(samples: np.ndarray) -> float:
-    """Return the spread term of the fair CRPS, `1/2 mean_{i!=j} |x_i - x_j|`.
+    """Return the spread term of the fair CRPS, `1/2 mean_{i!=j} |x_i - x_j|`, or zero for one
+    sample, which is a point forecast.
 
     The fair CRPS, `mean_i |x_i - y| - 1/2 mean_{i!=j} |x_i - x_j|`, is the mean distance to the
     observation minus this term.
 
     Args:
-        samples: `[K]` at least two samples.
+        samples: `[K]` at least one sample.
     """
     num_samples = len(samples)
+    # One sample has no pair i != j: it is a point mass, whose spread is zero.
+    if num_samples == 1:
+        return 0.0
     # The diagonal is zero, so the full sum is the sum over pairs i != j.
     pair_sum = float(np.abs(samples[:, None] - samples[None, :]).sum())
     return 0.5 * pair_sum / (num_samples * (num_samples - 1.0))

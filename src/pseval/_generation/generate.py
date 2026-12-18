@@ -25,14 +25,14 @@ def generate(
         task: The task to generate on.
         path: Destination file. An existing file is replaced only once generation succeeds.
         model_name: The model's name, stored in the provenance of the generations and their scores.
-        num_samples: Samples per prefix, at least two.
+        num_samples: Samples per prefix, at least one.
         batch_size: Prefixes per `sample` call.
 
     Returns:
         pathlib.Path: `path`.
 
     Raises:
-        ValueError: If `num_samples` is below two, or if the model returns a forecast for another
+        ValueError: If `num_samples` is below one, or if the model returns a forecast for another
             prefix, with another sample count, with a sample longer than the task's
             `max_suffix_length`, or with a sample whose inter-event times are not one finite,
             non-negative time per activity. Any earlier file at `path` is left as it was.

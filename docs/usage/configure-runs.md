@@ -23,10 +23,12 @@ each validation faster and its numbers noisier; pass `None` to score every prefi
 
 ## Number of samples
 
-`num_samples` is how many suffixes the model samples per prefix, at least 2. Every proper score is
+`num_samples` is how many suffixes the model samples per prefix, at least 1. Every proper score is
 estimated without bias for any number of samples, so more samples make an estimate less noisy but
 do not shift it (see
-[Fair estimates from samples](../concepts/metrics/index.md#fair-estimates-from-samples)).
+[Fair estimates from samples](../concepts/metrics/index.md#fair-estimates-from-samples)). A
+single sample is scored as a point forecast, which compares only with other single samples (see
+[Point forecasts](../concepts/metrics/index.md#point-forecasts)).
 
 ## Batch size
 
