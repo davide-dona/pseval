@@ -11,10 +11,13 @@ Each published task is built from one public event log:
 
 | Task | Event log |
 | --- | --- |
-| `sepsis` | Sepsis Cases: patient pathways in a Dutch hospital. |
-| `bpic12` | BPI Challenge 2012: loan applications at a Dutch bank. |
-| `bpic17` | BPI Challenge 2017: loan applications at a Dutch bank. |
-| `bpic19` | BPI Challenge 2019: purchase orders at a multinational company. |
+| `sepsis` | [Sepsis Cases](https://doi.org/10.4121/uuid:915d2bfb-7e84-49ad-a286-dc35f063a460): patient pathways in a Dutch hospital. |
+| `bpic12` | [BPI Challenge 2012](https://doi.org/10.4121/uuid:3926db30-f712-4394-aebc-75976070e91f): loan applications at a Dutch bank. |
+| `bpic17` | [BPI Challenge 2017](https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b): loan applications at a Dutch bank. |
+| `bpic19` | [BPI Challenge 2019](https://doi.org/10.4121/uuid:d06aff4b-79f0-45e6-8ec8-e19730c248f1): purchase orders at a multinational company. |
+
+An activity is the event's name in the log, except in `bpic12`, where it joins the name and the
+lifecycle transition, such as `A_SUBMITTED-COMPLETE`, as the log's own activity classifier does.
 
 Open a task of the benchmark by name:
 
