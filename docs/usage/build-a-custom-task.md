@@ -38,13 +38,14 @@ recipe = pseval.Recipe(
 | Field | Meaning |
 | --- | --- |
 | `separator` | The CSV field separator. |
-| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns holding each event's case id, activity, resource, and time. The first three are read as text. The timestamps are converted to naive UTC and kept on each event. |
+| `case_column`, `activity_column`, `resource_column`, `timestamp_column` | The original columns holding each event's case id, activity, resource, and time. The first three are read as text. The timestamps are converted to naive UTC and kept on each event; one without a UTC offset is taken as UTC, so a log in local time must give its offsets. |
 | `text_columns` | Further columns read as text instead of inferred, such as codes with leading zeros. |
 | `case_columns` | Further columns holding case attributes rather than event attributes, such as a customer segment. Each must hold one value per case. Every other column is an event attribute. |
 
 Every event needs an activity and a timestamp; a resource may be missing. An event missing its
-case id belongs to no case and is dropped. A case column may not be one of the four structural
-columns. Every other column keeps its original name, whatever it is.
+case id belongs to no case and is dropped. Only an empty field is missing: text such as `NA` or
+`NaN` is read as a value, so leave a missing number empty. A case column may not be one of the
+four structural columns. Every other column keeps its original name, whatever it is.
 
 The `Protocol` above holds the values of the pseval protocol, the one every published task uses.
 Any published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a

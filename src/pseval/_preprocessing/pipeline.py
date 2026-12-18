@@ -22,6 +22,7 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[case_li
         The cases of the log, each with its events in time order, without the events missing a
         case id, which belong to no case. The case id, activity, resource, and text columns are
         text, the other columns as pandas infers them, and the timestamps parsed into naive UTC.
+        Only an empty field is a missing value.
 
     Raises:
         ValueError: If the log lacks a structural column, misses an activity or a timestamp, or a
@@ -46,6 +47,9 @@ def read_original(source: recipe_lib.Source, path: pathlib.Path) -> list[case_li
             ],
             str,
         ),
+        # Only an empty field is missing: text such as NA can be a real case id or label.
+        keep_default_na=False,
+        na_values=[''],
     )
     absent = sorted(set(structural).difference(log.columns))
     if absent:
