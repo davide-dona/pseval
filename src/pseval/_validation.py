@@ -30,7 +30,7 @@ def validate(
             prefix when None or when the split holds no more.
         seed: Seed of the subset of prefixes, unused when every prefix is scored. The model's
             samples depend on its own randomness only.
-        num_samples: Samples per prefix, at least two.
+        num_samples: Samples per prefix, at least one.
         batch_size: Prefixes per `sample` call.
         score_batch_size: Forecasts per signature kernel solve, at least one.
         device: The device the signature kernels are solved on.
@@ -40,7 +40,7 @@ def validate(
         Which one selects the model is its author's choice.
 
     Raises:
-        ValueError: If `max_prefixes` is below one, if `num_samples` is below two, or if the
+        ValueError: If `max_prefixes` is below one, if `num_samples` is below one, or if the
             model returns a forecast for another prefix, with another sample count, with a
             sample longer than the task's `max_suffix_length`, or with a sample whose
             inter-event times are not one finite, non-negative time per activity, or if

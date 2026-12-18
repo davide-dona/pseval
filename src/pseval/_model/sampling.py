@@ -25,7 +25,7 @@ def forecast_batches(
         model: The model to sample.
         log: The split the prefixes are taken from.
         prefix_refs: The prefixes to forecast, scored prefixes of `log`.
-        num_samples: Samples per prefix, at least two.
+        num_samples: Samples per prefix, at least one.
         max_suffix_length: The most events a sample may hold.
         batch_size: Prefixes per `sample` call.
 
@@ -33,13 +33,12 @@ def forecast_batches(
         list[forecast_lib.Forecast]: Each batch's forecasts, in batch order.
 
     Raises:
-        ValueError: On `num_samples` below two, a forecast count or order other than the batch's
+        ValueError: On `num_samples` below one, a forecast count or order other than the batch's
             prefixes, a wrong sample count, a sample longer than `max_suffix_length`, or a sample
             whose inter-event times are not one finite, non-negative time per activity.
     """
-    # Every metric compares samples with each other, so it needs at least two.
-    if num_samples < 2:
-        raise ValueError('Every metric needs at least two samples per prefix')
+    if num_samples < 1:
+        raise ValueError(f'A model needs at least one sample per prefix, got {num_samples}')
 
     # Sort the prefixes by length so that the model can batch them efficiently.
     ordered = sorted(prefix_refs, key=lambda prefix_ref: prefix_ref.length)
