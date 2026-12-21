@@ -8,14 +8,15 @@ from pseval._preprocessing import pipeline
 from pseval._task import hub
 from pseval._task import recipe as recipe_lib
 from pseval._task import splits as splits_lib
+from pseval._task import statistics as statistics_lib
 from pseval._task.fitted import declare as declare_lib
 from pseval._task.fitted import metadata as metadata_lib
 from pseval._task.fitted import vocabulary as vocabulary_lib
 
 
 def files() -> tuple[str, ...]:
-    """The files of a task directory, each named by the type that stores it. The task
-    digest covers exactly these."""
+    """The files of a task directory that decide a score, each named by the type that stores it.
+    The task digest covers exactly these, so it leaves out the statistics."""
     return (
         *splits_lib.Split,
         recipe_lib.Recipe.FILE,
@@ -51,8 +52,8 @@ class Task:
         """Build a task directory from an original log.
 
         Reads, filters, and splits the log, fits the metadata and the Declare model on the train
-        split alone, measures the observed conformance of the validation and test splits, and
-        writes them all.
+        split alone, measures the observed conformance of the validation and test splits and the
+        statistics of the log, and writes them all.
 
         Args:
             recipe: The task's name, how to read its log, and its protocol.
@@ -79,11 +80,14 @@ class Task:
         declare_model = declare_lib.DeclareModel.fit(train=splits.train, protocol=recipe.protocol)
         metadata = metadata_lib.Metadata.fit(splits=splits, declare_model=declare_model)
 
+        statistics = statistics_lib.Statistics.of(splits, num_original_cases=len(cases))
+
         directory.mkdir(parents=True)
         splits.save(directory)
         recipe.save(directory / recipe_lib.Recipe.FILE)
         metadata.save(directory / metadata_lib.Metadata.FILE)
         declare_model.save(directory / declare_lib.DeclareModel.FILE)
+        statistics.save(directory / statistics_lib.Statistics.FILE)
         return cls(directory)
 
     @classmethod
@@ -121,7 +125,8 @@ class Task:
 
     @property
     def digest(self) -> provenance_lib.Digest:
-        """A hash of every file of the task. Results are comparable only on equal digests."""
+        """A hash of every file of the task that decides a score, so all but its statistics.
+        Results are comparable only on equal digests."""
         return self._digest
 
     @property
@@ -145,6 +150,16 @@ class Task:
         """The share of scored test prefixes whose case satisfies the Declare model mined on
         train: the reference for a model's conformance sample rate on test."""
         return self._metadata.test_conformance
+
+    @functools.cached_property
+    def statistics(self) -> statistics_lib.Statistics:
+        """The statistics of the task's log, such as its size and how differently its cases
+        continue after the same prefix.
+
+        Raises:
+            FileNotFoundError: If the task was built before tasks held statistics.
+        """
+        return statistics_lib.Statistics.load(self._directory / statistics_lib.Statistics.FILE)
 
     @functools.cached_property
     def train(self) -> log_lib.Log:

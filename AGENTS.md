@@ -61,7 +61,7 @@ Read the most specific guide before changing files in its scope.
 | --- | --- |
 | A log, its cases and their Parquet format: `Log`, `Case`, `Prefix`, `Suffix`, `PrefixRef` | [`src/pseval/_log/AGENTS.md`](src/pseval/_log/AGENTS.md) |
 | The model boundary: `PredictedSuffix`, `Forecast`, `SuffixModel`, `forecast_batches` | [`src/pseval/_model/AGENTS.md`](src/pseval/_model/AGENTS.md) |
-| Recipes, the task directory and its state fitted on train (metadata, vocabulary, Declare model), building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_task/AGENTS.md`](src/pseval/_task/AGENTS.md) |
+| Recipes, the task directory and its state fitted on train (metadata, vocabulary, Declare model), the statistics of its log, building and loading it, the Hub, and `scripts/publish.py` | [`src/pseval/_task/AGENTS.md`](src/pseval/_task/AGENTS.md) |
 | Reading an original log, filtering, and splitting | [`src/pseval/_preprocessing/AGENTS.md`](src/pseval/_preprocessing/AGENTS.md) |
 | Provenance and file digests | `src/pseval/_provenance.py` |
 | Validation: a model sampled and scored on the validation split, summarized in memory | `src/pseval/_validation.py` |

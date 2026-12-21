@@ -11,6 +11,7 @@ from pseval._scoring.store import ScoresReader
 from pseval._scoring.summary import Summary
 from pseval._task.fitted.vocabulary import Vocabulary
 from pseval._task.recipe import Protocol, Recipe, Source
+from pseval._task.statistics import Statistics
 from pseval._task.task import Task
 from pseval._validation import validate
 
@@ -29,6 +30,7 @@ __all__ = [
     'Score',
     'ScoresReader',
     'Source',
+    'Statistics',
     'Suffix',
     'SuffixModel',
     'Summary',

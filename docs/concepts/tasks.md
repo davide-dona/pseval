@@ -46,6 +46,7 @@ task = pseval.Task.from_directory('tasks/mylog')
 | `recipe.json` | The recipe the task was built from: name, original log, protocol. |
 | `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length` (see [Protocol](protocol.md#what-is-fitted-on-train)). Measured on the evaluation splits: `validation_conformance` and `test_conformance`, the observed reference of the conformance metric (see [Conformance](metrics/conformance.md#the-observed-reference)). |
 | `declare.json` | The Declare model, mined on train (see [Conformance](metrics/conformance.md)). |
+| `statistics.json` | The [statistics](#statistics) of the log. |
 
 Every split stores one row per case, in the order of case start, with the same columns:
 
@@ -61,6 +62,33 @@ Every split stores one row per case, in the order of case start, with the same c
 `pseval.Log` reads a split as its cases, each a `pseval.Case` holding its events: see
 [Models](models.md#what-a-model-reads).
 
-`task.digest` is a hash of every file of the task. Two tasks with the same digest hold the same
-splits, recipe, and fitted state, which is what makes two results comparable (see
-[Scoring](scoring.md#comparable-results)).
+`task.digest` is a hash of every file of the task except `statistics.json`, which never affects a
+score. Two tasks with the same digest hold the same splits, recipe, and fitted state, which is
+what makes two results comparable (see [Scoring](scoring.md#comparable-results)).
+
+## Statistics
+
+`task.statistics` describes the log of a task, for example to fill the table of logs of a paper.
+Every number covers the three splits together, after filtering, unless stated otherwise:
+
+| Field | Holds |
+| --- | --- |
+| `num_original_cases` | The cases of the original log, before filtering. |
+| `num_cases`, `num_events` | The cases and their events. |
+| `num_variants` | The distinct activity sequences of the cases. |
+| `num_activities` | The distinct activities. |
+| `mean_case_length`, `std_case_length` | The mean and standard deviation of the events per case. |
+| `num_test_prefixes` | The [scored prefixes](protocol.md#scored-prefixes) of the test split. |
+| `shared_prefix_rate` | The share of prefixes that are shared. |
+| `suffix_divergence` | The probability that another case sharing the prefix continues with different activities, averaged over the shared prefixes. |
+| `suffix_distance` | The mean normalized Damerau-Levenshtein distance between the activities two cases sharing the prefix continue with, averaged over the shared prefixes. |
+
+The last three say how uncertain the future of a case is. A prefix is **shared** when another
+case starts with the same activities and continues past them. Every prefix of every case counts
+once, except the whole case, so a frequent prefix weighs more. At a `suffix_divergence` of 0 the
+activities so far determine the rest, and at 1 no two cases sharing a prefix continue alike. Read
+both suffix numbers beside `shared_prefix_rate`, since they say nothing about the other prefixes;
+they are `None` when no prefix is shared.
+
+Prefixes are compared on activities alone. Times, resources, and other attributes may explain
+part of the variation, so it is the uncertainty given the activities, not that of the process.

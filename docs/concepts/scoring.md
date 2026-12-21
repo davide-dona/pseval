@@ -45,8 +45,8 @@ of the scores file (see [Save and load results](../usage/save-and-load-results.m
 Two results are comparable only when they come from the same task, and a result from one sample
 per prefix only with another from one sample (see
 [Point forecasts](metrics/index.md#point-forecasts)). A task's digest, a hash of
-every file it holds (see [Tasks](tasks.md#what-a-task-holds)), identifies it, and every file
-pseval writes records where it comes from in its **provenance**:
+every file that decides a score (see [Tasks](tasks.md#what-a-task-holds)), identifies it, and
+every file pseval writes records where it comes from in its **provenance**:
 
 | File | Provenance |
 | --- | --- |

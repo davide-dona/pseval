@@ -5,7 +5,7 @@ write a model, evaluate it, and read the results. Every path argument takes a `s
 `pathlib.Path`.
 
 - Tasks: [`Task`](#task), [`Recipe`](#recipe), [`Source`](#source), [`Protocol`](#protocol),
-  [`Vocabulary`](#vocabulary)
+  [`Vocabulary`](#vocabulary), [`Statistics`](#statistics)
 - Logs: [`Log`](#log), [`Case`](#case), [`Prefix`](#prefix), [`PrefixRef`](#prefixref),
   [`Suffix`](#suffix)
 - Models: [`SuffixModel`](#suffixmodel), [`Forecast`](#forecast),
@@ -43,7 +43,8 @@ Task.build(recipe: Recipe, *, log_path: str | Path, directory: str | Path) -> Ta
 | `max_suffix_length` | `int` | The most events a sample may hold: the longest suffix of a train case. |
 | `validation_conformance` | `float` | The share of scored validation prefixes whose case fully conforms to the Declare model mined on train. See [Conformance](../concepts/metrics/conformance.md#the-observed-reference). |
 | `test_conformance` | `float` | The same share over the scored test prefixes. |
-| `digest` | `str` | A hash of every file of the task. Results are comparable only on equal digests. |
+| `statistics` | `Statistics` | The statistics of the log. Raises `FileNotFoundError` on a task built before tasks held them. |
+| `digest` | `str` | A hash of every file of the task except its statistics. Results are comparable only on equal digests. |
 
 The test split has no property: a model sees test prefixes only through `generate`. `test_conformance` is one number over the whole split, never a case.
 
@@ -108,6 +109,17 @@ A frozen dataclass: the activity names scoring tells apart, read off the train s
 | --- | --- | --- |
 | `names` | `tuple[str, ...]` | The train activities, sorted, then `UNK`. |
 | `encode(names)` | `np.ndarray -> np.ndarray` | Maps `[N]` activity names to their `[N]` int64 positions in `names`, any other name to the position of `UNK`. |
+
+### `Statistics`
+
+A frozen dataclass: the size of a task's log and how differently its cases continue after the
+same prefix. [Tasks](../concepts/tasks.md#statistics) defines each field.
+
+| Field | Type |
+| --- | --- |
+| `num_original_cases`, `num_cases`, `num_events`, `num_variants`, `num_activities`, `num_test_prefixes` | `int` |
+| `mean_case_length`, `std_case_length`, `shared_prefix_rate` | `float` |
+| `suffix_divergence`, `suffix_distance` | `float \| None` |
 
 ## Logs
 
