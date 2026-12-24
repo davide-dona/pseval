@@ -20,7 +20,7 @@ Each published task is built from one public event log:
 | `bpic20_permit` | [BPI Challenge 2020, Travel Permit Data](https://doi.org/10.4121/uuid:ea03d361-a7cd-4f5e-83d8-5fbdf0362550): travel permits at a university, with the claims that follow them. |
 | `hospital_billing` | [Hospital Billing](https://doi.org/10.4121/uuid:76c46b83-c930-4798-a1c9-4be94dfeb741): billing of medical services at a regional hospital. |
 | `traffic_fines` | [Road Traffic Fine Management Process](https://doi.org/10.4121/uuid:270fd440-1057-4fb9-89a9-b699b47990f5): road traffic fines, from creation to payment or credit collection. |
-| `helpdesk` | [Helpdesk](https://doi.org/10.17632/39bp3vv62t.1): tickets at the help desk of an Italian software company, its activities anonymized as numbers. |
+| `helpdesk` | [Helpdesk](https://doi.org/10.4121/uuid:0c60edf1-6f83-4e75-9367-4c63b3e9d5bb): tickets at the help desk of an Italian software company. |
 
 An activity is the event's name in the log, except in `bpic12`, where it joins the name and the
 lifecycle transition, such as `A_SUBMITTED-COMPLETE`, as the log's own activity classifier does.

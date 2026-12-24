@@ -101,7 +101,7 @@ yours, so you can report them beside it.
 | `bpic20_permit` | BPI Challenge 2020, Travel Permit Data: travel permits at a university, with the claims that follow them. |
 | `hospital_billing` | Hospital Billing: billing of medical services at a regional hospital. |
 | `traffic_fines` | Road Traffic Fine Management Process: road traffic fines, from creation to payment or credit collection. |
-| `helpdesk` | Helpdesk: tickets at the help desk of an Italian software company, its activities anonymized as numbers. |
+| `helpdesk` | Helpdesk: tickets at the help desk of an Italian software company. |
 
 Each task keeps the license of its event log, listed on the
 [dataset card](https://huggingface.co/datasets/446f6e6e79/pseval).
