@@ -1,5 +1,6 @@
 import argparse
 import pathlib
+import shutil
 
 import pseval
 from pseval._task import hub
@@ -31,6 +32,12 @@ def main() -> None:
         required=True,
         help='The task directory to create, which must not exist.',
     )
+    parser.add_argument(
+        '--license',
+        type=pathlib.Path,
+        required=True,
+        help="The license notice of the original log, published as the task's LICENSE.md.",
+    )
     arguments = parser.parse_args()
 
     recipe = pseval.Recipe.load(arguments.recipe)
@@ -41,6 +48,8 @@ def main() -> None:
         log_path=arguments.log,
         directory=arguments.directory,
     )
+    # `Task.from_hub` downloads this folder alone, so the notice must travel inside it.
+    shutil.copyfile(src=arguments.license, dst=arguments.directory / 'LICENSE.md')
     hub.upload(name=name, directory=arguments.directory)
     print(f'Published {name}: digest {task.digest}')
 

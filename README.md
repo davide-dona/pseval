@@ -12,7 +12,7 @@ Rather than committing to a single suffix, probabilistic suffix prediction model
 
 `pseval` owns everything between a trained model and a reported number. Researchers can focus on model design, while we take care of the rest.
 
-- **Ready-made and custom tasks:** Four public event logs, filtered and split, ready to use. Any log of your own can also easily become a task under the same protocol.
+- **Ready-made and custom tasks:** Ten tasks from public event logs, filtered and split, ready to use. Any log of your own can also easily become a task under the same protocol.
 - **Easy-to-use interface:** Simply define a model with a `sample` method, using the framework you like. Pseval handles the validation, generation, and scoring for you.
 - **Fair comparisons:** Every model is scored on the same prefixes with strictly proper scoring rules. Reported numbers are therefore comparable across models and papers.
 - **No leakage:** Splits are out of time, everything a task fits comes from train alone, and a model never sees past the end of a prefix.
@@ -96,6 +96,15 @@ yours, so you can report them beside it.
 | `bpic12` | BPI Challenge 2012: loan applications at a Dutch bank. |
 | `bpic17` | BPI Challenge 2017: loan applications at a Dutch bank. |
 | `bpic19` | BPI Challenge 2019: purchase orders at a multinational company. |
+| `sp2020` | SP2020: device repairs at a home appliances vendor. |
+| `bpic20_domestic` | BPI Challenge 2020, Domestic Declarations: expense claims for domestic trips at a university. |
+| `bpic20_permit` | BPI Challenge 2020, Travel Permit Data: travel permits at a university, with the claims that follow them. |
+| `hospital_billing` | Hospital Billing: billing of medical services at a regional hospital. |
+| `traffic_fines` | Road Traffic Fine Management Process: road traffic fines, from creation to payment or credit collection. |
+| `helpdesk` | Helpdesk: tickets at the help desk of an Italian software company, its activities anonymized as numbers. |
+
+Each task keeps the license of its event log, listed on the
+[dataset card](https://huggingface.co/datasets/446f6e6e79/pseval).
 
 You can build a task in the same format from your own log (see
 [Build a custom task](docs/usage/build-a-custom-task.md)).
