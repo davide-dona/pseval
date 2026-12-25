@@ -3,16 +3,16 @@
 You can build a task from any event log stored as a CSV file, with the same protocol as the
 published ones. A build reads a **recipe**: the task's name, a `Source` that says how to read
 the log, and a `Protocol` that says how to filter and split it. The resulting directory works
-with every pseval function exactly like a published task.
+with every suffixeval function exactly like a published task.
 
 ## Write a recipe
 
 ```python
-import pseval
+import suffixeval
 
-recipe = pseval.Recipe(
+recipe = suffixeval.Recipe(
     name='mylog',
-    source=pseval.Source(
+    source=suffixeval.Source(
         separator=',',
         case_column='Case ID',
         activity_column='Activity',
@@ -21,7 +21,7 @@ recipe = pseval.Recipe(
         text_columns=(),
         case_columns=(),
     ),
-    protocol=pseval.Protocol(
+    protocol=suffixeval.Protocol(
         validation_fraction=0.2,
         test_fraction=0.2,
         max_length_percentile=98.5,
@@ -47,8 +47,8 @@ case id belongs to no case and is dropped. Only an empty field is missing: text 
 `NaN` is read as a value, so leave a missing number empty. A case column may not be one of the
 four structural columns. Every other column keeps its original name, whatever it is.
 
-The `Protocol` above holds the values of the pseval protocol, the one every published task uses.
-Any published recipe holds them too, as `pseval.Task.from_hub(name).recipe.protocol`. Change a
+The `Protocol` above holds the values of the suffixeval protocol, the one every published task uses.
+Any published recipe holds them too, as `suffixeval.Task.from_hub(name).recipe.protocol`. Change a
 field only if you mean to evaluate under a different protocol, since results under different
 protocols are not comparable. [Protocol](../concepts/protocol.md) explains what each field
 controls.
@@ -56,7 +56,7 @@ controls.
 ## Build and open
 
 ```python
-task = pseval.Task.build(recipe, log_path='logs/mylog.csv', directory='tasks/mylog')
+task = suffixeval.Task.build(recipe, log_path='logs/mylog.csv', directory='tasks/mylog')
 ```
 
 `Task.build` filters and splits the log, fits the state of the train split (see
@@ -64,17 +64,17 @@ task = pseval.Task.build(recipe, log_path='logs/mylog.csv', directory='tasks/myl
 a directory that already exists. Later, open the task with:
 
 ```python
-task = pseval.Task.from_directory('tasks/mylog')
+task = suffixeval.Task.from_directory('tasks/mylog')
 ```
 
 The directory stores the recipe as `recipe.json`, so it records exactly how it was made (see
 [Tasks](../concepts/tasks.md#what-a-task-holds)). `recipe.save(path)` writes a recipe to any file,
-and `pseval.Recipe.load(path)` reads it back to build again. Loading requires every field: a
-recipe has no defaults, so a recipe file keeps its meaning across pseval releases.
+and `suffixeval.Recipe.load(path)` reads it back to build again. Loading requires every field: a
+recipe has no defaults, so a recipe file keeps its meaning across suffixeval releases.
 
 ## Reproducibility
 
-A build is deterministic. Building the same recipe from the same log with the same pseval
+A build is deterministic. Building the same recipe from the same log with the same suffixeval
 version gives a task with the same `task.digest`, so you can check a task by
 rebuilding it into another directory and comparing the two digests. The Parquet bytes depend on
-the pandas and pyarrow versions, so build in pseval's locked environment.
+the pandas and pyarrow versions, so build in suffixeval's locked environment.

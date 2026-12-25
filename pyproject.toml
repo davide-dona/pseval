@@ -1,7 +1,7 @@
 [project]
-name = "pseval"
+name = "suffixeval"
 version = "1.0.0"
-description = "Evaluation protocol for probabilistic suffix prediction in predictive process monitoring"
+description = "Evaluation protocol for point and probabilistic suffix prediction in predictive process monitoring"
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.13"
@@ -50,7 +50,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["pseval", "scripts"]
+known-first-party = ["suffixeval", "scripts"]
 
 [tool.ruff.format]
 quote-style = "single"

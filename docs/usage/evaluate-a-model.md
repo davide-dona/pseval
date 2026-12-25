@@ -1,23 +1,27 @@
-# Evaluate a model
+# Evaluate a probabilistic model
 
-This guide evaluates a model on one task end to end: write the model, train and select it, sample
-on test, and score. The steps are the same for a published task and for one you built yourself;
-only the line that opens the task differs.
+This guide evaluates a probabilistic model on one task end to end: write the model, train and select
+it, sample on test, and score. The steps are the same for a published task and for one you built
+yourself; only the line that opens the task differs. For a model that predicts one suffix per
+prefix, see [Evaluate a point model](evaluate-a-point-model.md).
 
 ## 1. Write a model
 
-A model is any object with a `sample` method; it does not subclass anything. pseval hands it a
+A model is any object with a `sample` method; it does not subclass anything. suffixeval hands it a
 batch of observed prefixes and expects `num_samples` sampled suffixes for each:
 
 ```python
 from collections.abc import Sequence
 
-import pseval
+import suffixeval
+from suffixeval import probabilistic
 
 
 class MyModel:
-    def sample(self, prefixes: Sequence[pseval.Prefix], num_samples: int) -> list[pseval.Forecast]:
-        # One Forecast per prefix, in batch order, named by pseval.PrefixRef.of(prefix).
+    def sample(
+        self, prefixes: Sequence[suffixeval.Prefix], num_samples: int
+    ) -> list[probabilistic.Forecast]:
+        # One Forecast per prefix, in batch order, named by suffixeval.PrefixRef.of(prefix).
         ...
 ```
 
@@ -26,38 +30,40 @@ class MyModel:
 ## 2. Open a task and train
 
 ```python
-task = pseval.Task.from_hub('sepsis')
-# or, for a task you built: pseval.Task.from_directory('tasks/mylog')
+task = suffixeval.Task.from_hub('sepsis')
+# or, for a task you built: suffixeval.Task.from_directory('tasks/mylog')
 
 model = train(task.train, task.validation)  # yours
 ```
 
-Train however you like on `task.train`, and select among candidates with `pseval.validate` on
+Train however you like on `task.train`, and select among candidates with `probabilistic.validate` on
 `task.validation` (see [Select on validation](select-on-validation.md)).
 
 ## 3. Generate on test
 
 ```python
-generations = pseval.generate(model=model, task=task, path='generations.parquet', model_name='mine')
+generations = probabilistic.generate(
+    model=model, task=task, path='generations.parquet', model_name='mine'
+)
 ```
 
-`pseval.generate` asks the model for samples on every scored test prefix, checks each forecast,
-and writes them to a generations file. `model_name` is stored in the file's provenance and in that
-of its scores.
+`probabilistic.generate` asks the model for samples on every scored test prefix, checks each
+forecast, and writes them to a generations file. `model_name` is stored in the file's provenance and
+in that of its scores.
 
 ## 4. Score on test
 
 ```python
-pseval.score(generations, task, path='scores.parquet')
+probabilistic.score(generations, task, path='scores.parquet')
 
-with pseval.ScoresReader('scores.parquet') as reader:
-    summary = pseval.Summary.of(reader.read())
+with probabilistic.ScoresReader('scores.parquet') as reader:
+    summary = suffixeval.Summary.of(reader.read())
 print(summary.overall)
 ```
 
-`pseval.score` scores every forecast against its observed suffix and writes a scores file with
-one score per test prefix. `pseval.Summary.of` averages every metric over those prefixes. Lower is
-better on every proper score, and `joint/kernel_score` is the headline one (see
+`probabilistic.score` scores every forecast against its observed suffix and writes a scores file
+with one score per test prefix. `suffixeval.Summary.of` averages every metric over those prefixes.
+Lower is better on every proper score, and `joint/kernel_score` is the headline one (see
 [Metrics](../concepts/metrics/index.md)).
 
 ## Next

@@ -1,9 +1,11 @@
 # API reference
 
-pseval has two entry points, and every public name is importable from one of them. Nothing
+suffixeval has four entry points, and every public name is importable from one of them. Nothing
 deeper is public.
 
 | Entry point | Holds |
 | --- | --- |
-| [`pseval`](pseval.md) | Tasks and recipes, logs and prefixes, the model interface, evaluation, and the results files. |
-| [`pseval.baselines`](baselines.md) | The baseline models `Unconditional` and `BackoffMatching`. |
+| [`suffixeval`](suffixeval.md) | What both settings share: tasks and recipes, logs and prefixes, scores and summaries. |
+| [`suffixeval.point`](point.md) | Evaluating a model that predicts one suffix per prefix. |
+| [`suffixeval.probabilistic`](probabilistic.md) | Evaluating a model that samples suffixes. |
+| [`suffixeval.baselines`](baselines.md) | The probabilistic baseline models `Unconditional` and `BackoffMatching`. |

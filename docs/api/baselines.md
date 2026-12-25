@@ -1,9 +1,10 @@
-# `pseval.baselines`
+# `suffixeval.baselines`
 
-Baseline models to report beside your own. Both satisfy `pseval.SuffixModel`, read the task's
-train split when built, and draw every sample from a generator seeded by `seed`.
-[Models](../concepts/models.md#baselines) explains what each one samples, and
-[Compare with baselines](../usage/compare-with-baselines.md) shows how to evaluate them.
+Probabilistic baseline models to report beside your own. Both satisfy
+`suffixeval.probabilistic.SuffixModel`, read the task's train split when built, and draw every
+sample from a generator seeded by `seed`. [Models](../concepts/models.md#baselines) explains what
+each one samples, and [Compare with baselines](../usage/compare-with-baselines.md) shows how to
+evaluate them.
 
 ## `Unconditional`
 

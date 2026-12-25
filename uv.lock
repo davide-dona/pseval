@@ -727,7 +727,7 @@ wheels = [
 ]
 
 [[package]]
-name = "pseval"
+name = "suffixeval"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [

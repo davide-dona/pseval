@@ -1,7 +1,11 @@
 # Configure runs
 
-`pseval.validate`, `pseval.generate`, and `pseval.score` take a few keyword options, which trade
-run time, memory, and the noise of the reported numbers.
+This page covers the probabilistic setting. The point functions take only the options that apply
+to one suffix per prefix: `max_prefixes`, `seed`, and `batch_size` for `point.validate`, and
+`batch_size` for `point.generate`, with the same meaning and defaults.
+
+`probabilistic.validate`, `probabilistic.generate`, and `probabilistic.score` take a few keyword
+options, which trade run time, memory, and the noise of the reported numbers.
 
 | Option | Taken by | Default |
 | --- | --- | --- |
@@ -24,20 +28,20 @@ each validation faster and its numbers noisier; pass `None` to score every prefi
 ## Number of samples
 
 `num_samples` is how many suffixes the model samples per prefix, at least 1. Every proper score is
-estimated without bias for any number of samples, so more samples make an estimate less noisy but
-do not shift it (see
-[Fair estimates from samples](../concepts/metrics/index.md#fair-estimates-from-samples)). A
-single sample is scored as a point forecast, which compares only with other single samples (see
-[Point forecasts](../concepts/metrics/index.md#point-forecasts)).
+estimated without bias for any number of samples, so more samples make an estimate less noisy but do
+not shift it (see [Fair estimates from
+samples](../concepts/metrics/index.md#fair-estimates-from-samples)). A single sample is scored as a
+point forecast, which compares only with other single samples (see [Point
+forecasts](../concepts/metrics/index.md#point-forecasts)).
 
 ## Batch size
 
-`batch_size` is how many prefixes pseval passes to one `sample` call. Raise it to keep a GPU model
-busy, and lower it if one batch of samples does not fit in the model's memory.
+`batch_size` is how many prefixes suffixeval passes to one `sample` call. Raise it to keep a GPU
+model busy, and lower it if one batch of samples does not fit in the model's memory.
 
 ## Score batch size
 
-`score_batch_size` is how many forecasts pseval scores in one signature kernel solve. It is
+`score_batch_size` is how many forecasts suffixeval scores in one signature kernel solve. It is
 independent of `batch_size`: a generations file sampled in any batch size is scored in batches of
 `score_batch_size`. Larger batches solve more kernels at once, and lower it if scoring runs out of
 memory on its device.

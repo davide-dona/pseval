@@ -2,8 +2,8 @@ import argparse
 import pathlib
 import shutil
 
-import pseval
-from pseval._task import hub
+import suffixeval
+from suffixeval._task import hub
 
 
 def main() -> None:
@@ -18,7 +18,7 @@ def main() -> None:
         '--recipe',
         type=pathlib.Path,
         required=True,
-        help='The recipe file, as pseval.Recipe.save writes it.',
+        help='The recipe file, as suffixeval.Recipe.save writes it.',
     )
     parser.add_argument(
         '--log',
@@ -40,10 +40,10 @@ def main() -> None:
     )
     arguments = parser.parse_args()
 
-    recipe = pseval.Recipe.load(arguments.recipe)
+    recipe = suffixeval.Recipe.load(arguments.recipe)
     name = recipe.name
 
-    task = pseval.Task.build(
+    task = suffixeval.Task.build(
         recipe=recipe,
         log_path=arguments.log,
         directory=arguments.directory,

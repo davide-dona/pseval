@@ -2,7 +2,7 @@
 
 A task is one directory holding everything an evaluation needs: the splits a model learns from
 and is tested on, the state fitted on train that bounds generation and scoring, and the recipe it
-was built from. The pseval benchmark is the collection of ten published tasks, and you can build
+was built from. The suffixeval benchmark is the collection of ten published tasks, and you can build
 your own task in the same format (see [Build a custom task](../usage/build-a-custom-task.md)).
 
 ## Published tasks
@@ -26,14 +26,14 @@ An activity is the event's name in the log, except in `bpic12`, where it joins t
 lifecycle transition, such as `A_SUBMITTED-COMPLETE`, as the log's own activity classifier does.
 
 Some logs record on a case's early events what is only known later, such as `isClosed` in
-`hospital_billing`. The tasks from `sp2020` on leave such attributes out. The
-[dataset card](https://huggingface.co/datasets/446f6e6e79/pseval) lists every change made to a log,
-and the license each task keeps from its log. Several licenses allow non-commercial use only.
+`hospital_billing`. The tasks from `sp2020` on leave such attributes out. The [dataset
+card](https://huggingface.co/datasets/446f6e6e79/suffixeval) lists every change made to a log, and
+the license each task keeps from its log. Several licenses allow non-commercial use only.
 
 Open a task of the benchmark by name:
 
 ```python
-task = pseval.Task.from_hub('bpic17')
+task = suffixeval.Task.from_hub('bpic17')
 ```
 
 The tasks live in a Hugging Face dataset repository, one folder per task. `from_hub` downloads
@@ -42,11 +42,11 @@ current.
 
 ## Local tasks
 
-Open any task directory on disk, such as one built with `pseval.Task.build` (see
+Open any task directory on disk, such as one built with `suffixeval.Task.build` (see
 [Build a custom task](../usage/build-a-custom-task.md)):
 
 ```python
-task = pseval.Task.from_directory('tasks/mylog')
+task = suffixeval.Task.from_directory('tasks/mylog')
 ```
 
 ## What a task holds
@@ -55,8 +55,8 @@ task = pseval.Task.from_directory('tasks/mylog')
 | --- | --- |
 | `train.parquet`, `validation.parquet`, `test.parquet` | The three splits, one row per case. |
 | `recipe.json` | The recipe the task was built from: name, original log, protocol. |
-| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length` (see [Protocol](protocol.md#what-is-fitted-on-train)). Measured on the evaluation splits: `validation_conformance` and `test_conformance`, the observed reference of the conformance metric (see [Conformance](metrics/conformance.md#the-observed-reference)). |
-| `declare.json` | The Declare model, mined on train (see [Conformance](metrics/conformance.md)). |
+| `metadata.json` | Fitted on train: the vocabulary, the signature kernel's time scale, and `max_suffix_length` (see [Protocol](protocol.md#what-is-fitted-on-train)). Measured on the evaluation splits: `validation_conformance` and `test_conformance`, the observed reference of the conformance metric (see [Conformance](metrics/probabilistic/conformance.md#the-observed-reference)). |
+| `declare.json` | The Declare model, mined on train (see [Conformance](metrics/probabilistic/conformance.md)). |
 | `statistics.json` | The [statistics](#statistics) of the log. |
 | `LICENSE.md` | The citation and license of the original log, and the changes made to it. Only in the published tasks from `sp2020` on: a task you build needs none. |
 
@@ -71,7 +71,7 @@ Every split stores one row per case, in the order of case start, with the same c
 | `attributes` | The recipe's case columns, a struct under their original names. Absent when the recipe names none. |
 | `event_attributes` | Every other column of the original log, a struct holding one list per column under its original name. Absent when the log holds none. |
 
-`pseval.Log` reads a split as its cases, each a `pseval.Case` holding its events: see
+`suffixeval.Log` reads a split as its cases, each a `suffixeval.Case` holding its events: see
 [Models](models.md#what-a-model-reads).
 
 `task.digest` is a hash of every file of the task except `statistics.json` and `LICENSE.md`, which
